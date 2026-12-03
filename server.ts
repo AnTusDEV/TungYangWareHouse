@@ -2132,23 +2132,23 @@ async function ensureLockerTables(pool: mssql.ConnectionPool) {
       colsCount: number;
       sortOrder: number;
     }[] = [
-        // KHU 1: Tủ 1,7 = 20 ngăn (4x5); Tủ 2,3,4,5,6 = 30 ngăn (5x6)
-        { id: 'cab_k1_t1', zoneId: 'zone_a', code: 'K1-T1', name: 'Tủ 1', location: 'Khu 1 - Vị trí tủ số 1', rowsCount: 4, colsCount: 5, sortOrder: 1 },
-        { id: 'cab_k1_t2', zoneId: 'zone_a', code: 'K1-T2', name: 'Tủ 2', location: 'Khu 1 - Vị trí tủ số 2', rowsCount: 5, colsCount: 6, sortOrder: 2 },
-        { id: 'cab_k1_t3', zoneId: 'zone_a', code: 'K1-T3', name: 'Tủ 3', location: 'Khu 1 - Vị trí tủ số 3', rowsCount: 5, colsCount: 6, sortOrder: 3 },
-        { id: 'cab_k1_t4', zoneId: 'zone_a', code: 'K1-T4', name: 'Tủ 4', location: 'Khu 1 - Vị trí tủ số 4', rowsCount: 5, colsCount: 6, sortOrder: 4 },
-        { id: 'cab_k1_t5', zoneId: 'zone_a', code: 'K1-T5', name: 'Tủ 5', location: 'Khu 1 - Vị trí tủ số 5', rowsCount: 5, colsCount: 6, sortOrder: 5 },
-        { id: 'cab_k1_t6', zoneId: 'zone_a', code: 'K1-T6', name: 'Tủ 6', location: 'Khu 1 - Vị trí tủ số 6', rowsCount: 5, colsCount: 6, sortOrder: 6 },
-        { id: 'cab_k1_t7', zoneId: 'zone_a', code: 'K1-T7', name: 'Tủ 7', location: 'Khu 1 - Vị trí tủ số 7', rowsCount: 4, colsCount: 5, sortOrder: 7 },
-        // KHU 2: Tủ 1,2 = 24 ngăn (4x6); Tủ 3,4 = 20 ngăn (4x5); Tủ 5,6,7 = 30 ngăn (5x6)
-        { id: 'cab_k2_t1', zoneId: 'zone_b', code: 'K2-T1', name: 'Tủ 1', location: 'Khu 2 - Vị trí tủ số 1', rowsCount: 4, colsCount: 6, sortOrder: 1 },
-        { id: 'cab_k2_t2', zoneId: 'zone_b', code: 'K2-T2', name: 'Tủ 2', location: 'Khu 2 - Vị trí tủ số 2', rowsCount: 4, colsCount: 6, sortOrder: 2 },
-        { id: 'cab_k2_t3', zoneId: 'zone_b', code: 'K2-T3', name: 'Tủ 3', location: 'Khu 2 - Vị trí tủ số 3', rowsCount: 4, colsCount: 5, sortOrder: 3 },
-        { id: 'cab_k2_t4', zoneId: 'zone_b', code: 'K2-T4', name: 'Tủ 4', location: 'Khu 2 - Vị trí tủ số 4', rowsCount: 4, colsCount: 5, sortOrder: 4 },
-        { id: 'cab_k2_t5', zoneId: 'zone_b', code: 'K2-T5', name: 'Tủ 5', location: 'Khu 2 - Vị trí tủ số 5', rowsCount: 5, colsCount: 6, sortOrder: 5 },
-        { id: 'cab_k2_t6', zoneId: 'zone_b', code: 'K2-T6', name: 'Tủ 6', location: 'Khu 2 - Vị trí tủ số 6', rowsCount: 5, colsCount: 6, sortOrder: 6 },
-        { id: 'cab_k2_t7', zoneId: 'zone_b', code: 'K2-T7', name: 'Tủ 7', location: 'Khu 2 - Vị trí tủ số 7', rowsCount: 5, colsCount: 6, sortOrder: 7 },
-      ];
+      // KHU 1: Tủ 1,7 = 20 ngăn (4x5); Tủ 2,3,4,5,6 = 30 ngăn (5x6)
+      { id: 'cab_k1_t1', zoneId: 'zone_a', code: 'K1-T1', name: 'Tủ 1', location: 'Khu 1 - Vị trí tủ số 1', rowsCount: 4, colsCount: 5, sortOrder: 1 },
+      { id: 'cab_k1_t2', zoneId: 'zone_a', code: 'K1-T2', name: 'Tủ 2', location: 'Khu 1 - Vị trí tủ số 2', rowsCount: 5, colsCount: 6, sortOrder: 2 },
+      { id: 'cab_k1_t3', zoneId: 'zone_a', code: 'K1-T3', name: 'Tủ 3', location: 'Khu 1 - Vị trí tủ số 3', rowsCount: 5, colsCount: 6, sortOrder: 3 },
+      { id: 'cab_k1_t4', zoneId: 'zone_a', code: 'K1-T4', name: 'Tủ 4', location: 'Khu 1 - Vị trí tủ số 4', rowsCount: 5, colsCount: 6, sortOrder: 4 },
+      { id: 'cab_k1_t5', zoneId: 'zone_a', code: 'K1-T5', name: 'Tủ 5', location: 'Khu 1 - Vị trí tủ số 5', rowsCount: 5, colsCount: 6, sortOrder: 5 },
+      { id: 'cab_k1_t6', zoneId: 'zone_a', code: 'K1-T6', name: 'Tủ 6', location: 'Khu 1 - Vị trí tủ số 6', rowsCount: 5, colsCount: 6, sortOrder: 6 },
+      { id: 'cab_k1_t7', zoneId: 'zone_a', code: 'K1-T7', name: 'Tủ 7', location: 'Khu 1 - Vị trí tủ số 7', rowsCount: 4, colsCount: 5, sortOrder: 7 },
+      // KHU 2: Tủ 1,2 = 24 ngăn (4x6); Tủ 3,4 = 20 ngăn (4x5); Tủ 5,6,7 = 30 ngăn (5x6)
+      { id: 'cab_k2_t1', zoneId: 'zone_b', code: 'K2-T1', name: 'Tủ 1', location: 'Khu 2 - Vị trí tủ số 1', rowsCount: 4, colsCount: 6, sortOrder: 1 },
+      { id: 'cab_k2_t2', zoneId: 'zone_b', code: 'K2-T2', name: 'Tủ 2', location: 'Khu 2 - Vị trí tủ số 2', rowsCount: 4, colsCount: 6, sortOrder: 2 },
+      { id: 'cab_k2_t3', zoneId: 'zone_b', code: 'K2-T3', name: 'Tủ 3', location: 'Khu 2 - Vị trí tủ số 3', rowsCount: 4, colsCount: 5, sortOrder: 3 },
+      { id: 'cab_k2_t4', zoneId: 'zone_b', code: 'K2-T4', name: 'Tủ 4', location: 'Khu 2 - Vị trí tủ số 4', rowsCount: 4, colsCount: 5, sortOrder: 4 },
+      { id: 'cab_k2_t5', zoneId: 'zone_b', code: 'K2-T5', name: 'Tủ 5', location: 'Khu 2 - Vị trí tủ số 5', rowsCount: 5, colsCount: 6, sortOrder: 5 },
+      { id: 'cab_k2_t6', zoneId: 'zone_b', code: 'K2-T6', name: 'Tủ 6', location: 'Khu 2 - Vị trí tủ số 6', rowsCount: 5, colsCount: 6, sortOrder: 6 },
+      { id: 'cab_k2_t7', zoneId: 'zone_b', code: 'K2-T7', name: 'Tủ 7', location: 'Khu 2 - Vị trí tủ số 7', rowsCount: 5, colsCount: 6, sortOrder: 7 },
+    ];
 
     const seedTx = new mssql.Transaction(pool);
     await seedTx.begin();

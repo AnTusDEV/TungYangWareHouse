@@ -102,6 +102,7 @@ export interface LockerCabinet {
   zoneId: string;
   code: string;
   name: string;
+  location?: string;
   rowsCount: number;
   colsCount: number;
   description?: string;

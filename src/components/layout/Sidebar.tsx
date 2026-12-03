@@ -19,6 +19,7 @@ import {
 import { useInventoryStore } from '../../store/useInventoryStore';
 import { useAuthStore } from '../../store/useAuthStore';
 import { TabType } from '../../types/inventory';
+import faviconImg from '../../../favicon.webp';
 
 interface SidebarProps {
   isCollapsed: boolean;
@@ -50,18 +51,19 @@ export function Sidebar({ isCollapsed, setIsCollapsed }: SidebarProps) {
 
   return (
     <aside
-      className={`shrink-0 flex flex-col h-full border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-300 transition-all duration-300 z-30 select-none ${
-        isCollapsed ? 'w-16' : 'w-64'
-      }`}
+      className={`shrink-0 flex flex-col h-full border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-300 transition-all duration-300 z-30 select-none ${isCollapsed ? 'w-16' : 'w-64'
+        }`}
     >
       {/* App Brand Header - Tung Yang Red Gold Identity */}
       <div className="flex items-center justify-between h-16 px-4 border-b border-slate-200 dark:border-amber-500/20 bg-slate-50/80 dark:bg-gradient-to-r dark:from-slate-950 dark:via-red-950/40 dark:to-slate-950">
         {!isCollapsed && (
           <div className="flex items-center gap-3 overflow-hidden">
-            {/* Round Gold & Crimson Logo Emblem */}
-            <div className="flex items-center justify-center h-10 w-10 rounded-full bg-gradient-to-tr from-amber-500 via-amber-400 to-yellow-300 text-red-900 font-extrabold text-xs shadow-md shadow-amber-500/20 border-2 border-yellow-200 shrink-0 tracking-tighter">
-              <span className="text-red-900 font-black tracking-tighter">TY</span>
-            </div>
+            {/* Company Logo from Favicon */}
+            <img
+              src={faviconImg}
+              alt="Tung Yang Logo"
+              className="h-10 w-10 rounded-full object-cover shadow-md shadow-amber-500/20 shrink-0"
+            />
             <div className="truncate">
               <h1 className="text-sm font-black text-red-700 dark:text-amber-400 tracking-wider truncate leading-tight uppercase">
                 TUNG YANG
@@ -75,18 +77,19 @@ export function Sidebar({ isCollapsed, setIsCollapsed }: SidebarProps) {
 
         {isCollapsed && (
           <div className="flex items-center justify-center w-full">
-            <div className="flex items-center justify-center h-10 w-10 rounded-full bg-gradient-to-tr from-amber-500 via-amber-400 to-yellow-300 text-red-900 font-black text-xs shadow-md shadow-amber-500/20 border-2 border-yellow-200 shrink-0">
-              <span className="text-red-900 font-black tracking-tighter">TY</span>
-            </div>
+            <img
+              src={faviconImg}
+              alt="Tung Yang Logo"
+              className="h-9 w-9 rounded-full object-cover shadow-md shadow-amber-500/20 shrink-0"
+            />
           </div>
         )}
 
         {/* Toggle Collapse Button */}
         <button
           onClick={() => setIsCollapsed(!isCollapsed)}
-          className={`hidden md:flex items-center justify-center h-7 w-7 rounded-lg border border-slate-200 dark:border-amber-500/30 bg-white dark:bg-slate-900 text-slate-600 dark:text-amber-400 hover:text-red-700 dark:hover:text-white hover:bg-amber-50 dark:hover:bg-red-900/60 transition-colors ${
-            isCollapsed ? 'mx-auto mt-2' : ''
-          }`}
+          className={`hidden md:flex items-center justify-center h-7 w-7 rounded-lg border border-slate-200 dark:border-amber-500/30 bg-white dark:bg-slate-900 text-slate-600 dark:text-amber-400 hover:text-red-700 dark:hover:text-white hover:bg-amber-50 dark:hover:bg-red-900/60 transition-colors ${isCollapsed ? 'mx-auto mt-2' : ''
+            }`}
           title={isCollapsed ? 'Mở rộng sidebar' : 'Thu gọn sidebar'}
         >
           {isCollapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
@@ -101,17 +104,15 @@ export function Sidebar({ isCollapsed, setIsCollapsed }: SidebarProps) {
             <button
               key={item.id}
               onClick={() => setActiveTab(item.id)}
-              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-semibold transition-all relative group ${
-                isActive
+              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-semibold transition-all relative group ${isActive
                   ? 'bg-gradient-to-r from-red-700 via-red-600 to-amber-600 text-white shadow-md shadow-red-700/20 border border-amber-400/30'
                   : 'text-slate-600 dark:text-slate-400 hover:text-red-700 dark:hover:text-amber-300 hover:bg-slate-100 dark:hover:bg-red-950/40'
-              }`}
+                }`}
               title={isCollapsed ? item.label : undefined}
             >
               <div
-                className={`flex items-center justify-center shrink-0 ${
-                  isActive ? 'text-amber-200 dark:text-amber-300' : 'text-slate-500 dark:text-slate-400 group-hover:text-red-600 dark:group-hover:text-amber-400'
-                }`}
+                className={`flex items-center justify-center shrink-0 ${isActive ? 'text-amber-200 dark:text-amber-300' : 'text-slate-500 dark:text-slate-400 group-hover:text-red-600 dark:group-hover:text-amber-400'
+                  }`}
               >
                 {item.icon}
               </div>
@@ -121,11 +122,10 @@ export function Sidebar({ isCollapsed, setIsCollapsed }: SidebarProps) {
               {/* Badge for Alert Counter */}
               {item.badge !== undefined && item.badge > 0 && (
                 <span
-                  className={`ml-auto flex items-center justify-center px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
-                    isActive
+                  className={`ml-auto flex items-center justify-center px-1.5 py-0.5 rounded-full text-[10px] font-bold ${isActive
                       ? 'bg-amber-300 text-red-950'
                       : 'bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-500/30'
-                  } ${isCollapsed ? 'absolute top-1 right-1' : ''}`}
+                    } ${isCollapsed ? 'absolute top-1 right-1' : ''}`}
                 >
                   {item.badge}
                 </span>

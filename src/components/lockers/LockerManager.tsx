@@ -18,6 +18,8 @@ import {
   Building2,
   Clock,
   ArrowRight,
+  FileDown,
+  ChevronDown,
 } from 'lucide-react';
 import {
   LockerZone,
@@ -38,6 +40,7 @@ import {
 } from '../../lib/lockerApi';
 import { Modal } from '../common/Modal';
 import { ConfirmDialog } from '../common/ConfirmDialog';
+import { exportLockersByZoneToPdf } from '../../lib/lockerPdfExport';
 
 const FACTORY_DEPARTMENTS = [
   'Sếp + Trợ lý',
@@ -127,6 +130,8 @@ export function LockerManager() {
 
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isSaving, setIsSaving] = useState<boolean>(false);
+  const [isExportingPdf, setIsExportingPdf] = useState<boolean>(false);
+  const [isPdfMenuOpen, setIsPdfMenuOpen] = useState<boolean>(false);
   const [alertInfo, setAlertInfo] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   // Navigation & Filter state
@@ -590,6 +595,42 @@ export function LockerManager() {
     }
   };
 
+  const handleExportPdf = async (targetZoneId: string) => {
+    if (isExportingPdf || isLoading) return;
+    setIsPdfMenuOpen(false);
+
+    const targetZones =
+      targetZoneId === 'ALL'
+        ? zones
+        : zones.filter((z) => z.id === targetZoneId);
+
+    if (targetZones.length === 0) {
+      setAlertInfo({ type: 'error', message: 'Chưa có khu vực tủ đồ nào để xuất PDF.' });
+      return;
+    }
+
+    setIsExportingPdf(true);
+    try {
+      const result = await exportLockersByZoneToPdf({
+        zones: targetZones,
+        cabinets,
+        slots,
+        fileLabel: targetZoneId === 'ALL' ? 'tat-ca-khu-vuc' : targetZones[0].name,
+      });
+      setAlertInfo({
+        type: 'success',
+        message: `Đã xuất file PDF "${result.fileName}" (${result.pageCount} trang).`,
+      });
+    } catch (err: any) {
+      setAlertInfo({
+        type: 'error',
+        message: err?.message || 'Không thể xuất file PDF sơ đồ tủ đồ.',
+      });
+    } finally {
+      setIsExportingPdf(false);
+    }
+  };
+
   // Tooltip positioning helper
   const handleSlotMouseEnter = (
     e: React.MouseEvent<HTMLButtonElement> | React.FocusEvent<HTMLButtonElement>,
@@ -614,8 +655,8 @@ export function LockerManager() {
       {alertInfo && (
         <div
           className={`flex items-center justify-between gap-3 px-4 py-3 rounded-xl border text-xs font-medium ${alertInfo.type === 'success'
-            ? 'bg-emerald-50 dark:bg-emerald-500/10 border-emerald-200 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
-            : 'bg-rose-50 dark:bg-rose-500/10 border-rose-200 dark:border-rose-500/30 text-rose-700 dark:text-rose-300'
+              ? 'bg-emerald-50 dark:bg-emerald-500/10 border-emerald-200 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
+              : 'bg-rose-50 dark:bg-rose-500/10 border-rose-200 dark:border-rose-500/30 text-rose-700 dark:text-rose-300'
             }`}
         >
           <div className="flex items-center gap-2.5">
@@ -686,8 +727,8 @@ export function LockerManager() {
               type="button"
               onClick={() => setSubView('grid')}
               className={`flex items-center gap-2 px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 ${subView === 'grid'
-                ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-white shadow-sm'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-white shadow-sm'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                 }`}
             >
               <LayoutGrid className="h-3.5 w-3.5" />
@@ -697,8 +738,8 @@ export function LockerManager() {
               type="button"
               onClick={() => setSubView('history')}
               className={`flex items-center gap-2 px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 ${subView === 'history'
-                ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-white shadow-sm'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-white shadow-sm'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                 }`}
             >
               <History className="h-3.5 w-3.5" />
@@ -720,8 +761,8 @@ export function LockerManager() {
                     type="button"
                     onClick={() => setSelectedZoneId(zone.id)}
                     className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 ${isActive
-                      ? 'bg-amber-500 text-slate-950 shadow-sm'
-                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                        ? 'bg-amber-500 text-slate-950 shadow-sm'
+                        : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                       }`}
                   >
                     <span>{zone.name}</span>
@@ -735,8 +776,8 @@ export function LockerManager() {
                 type="button"
                 onClick={() => setSelectedZoneId('ALL')}
                 className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 ${selectedZoneId === 'ALL'
-                  ? 'bg-amber-500 text-slate-950 shadow-sm'
-                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                    ? 'bg-amber-500 text-slate-950 shadow-sm'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                   }`}
               >
                 Tất cả 2 khu
@@ -756,6 +797,57 @@ export function LockerManager() {
             <RefreshCw className={`h-3.5 w-3.5 ${isLoading ? 'animate-spin' : ''}`} />
             <span>Tải lại DB</span>
           </button>
+
+          {subView === 'grid' && zones.length > 0 && (
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setIsPdfMenuOpen((prev) => !prev)}
+                onBlur={() => setTimeout(() => setIsPdfMenuOpen(false), 180)}
+                disabled={isExportingPdf || isLoading}
+                className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors whitespace-nowrap shrink-0 disabled:opacity-60"
+              >
+                <FileDown className="h-3.5 w-3.5 text-rose-500" />
+                <span>{isExportingPdf ? 'Đang xuất PDF...' : 'Xuất PDF sơ đồ'}</span>
+                <ChevronDown className="h-3.5 w-3.5 opacity-70" />
+              </button>
+
+              {isPdfMenuOpen && (
+                <div className="absolute right-0 mt-1.5 w-60 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl py-1.5 z-30">
+                  <div className="px-3 py-1.5 text-[11px] font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wide">
+                    Chọn khu vực xuất PDF
+                  </div>
+                  {zones.map((z) => {
+                    const cabCount = cabinets.filter((c) => c.zoneId === z.id).length;
+                    return (
+                      <button
+                        key={z.id}
+                        type="button"
+                        onMouseDown={() => handleExportPdf(z.id)}
+                        className="w-full flex items-center justify-between px-3 py-2 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                      >
+                        <span className="font-medium">{z.name}</span>
+                        <span className="text-[11px] font-mono text-slate-400 tabular-nums">
+                          {cabCount} tủ
+                        </span>
+                      </button>
+                    );
+                  })}
+                  <div className="my-1 border-t border-slate-100 dark:border-slate-800" />
+                  <button
+                    type="button"
+                    onMouseDown={() => handleExportPdf('ALL')}
+                    className="w-full flex items-center justify-between px-3 py-2 text-xs font-semibold text-amber-700 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-500/10 transition-colors"
+                  >
+                    <span>Tất cả {zones.length} khu vực</span>
+                    <span className="text-[11px] font-mono opacity-80 tabular-nums">
+                      {cabinets.length} tủ
+                    </span>
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
 
           {subView === 'grid' && (
             <button
@@ -811,8 +903,8 @@ export function LockerManager() {
                   type="button"
                   onClick={() => setStatusFilter(opt.id)}
                   className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${statusFilter === opt.id
-                    ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-white shadow-sm'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                      ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-white shadow-sm'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                     }`}
                 >
                   {opt.label}
@@ -962,14 +1054,27 @@ export function LockerManager() {
                         </div>
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={() => handleOpenAddCabinet(zone.id)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors self-start sm:self-auto whitespace-nowrap shrink-0"
-                      >
-                        <Plus className="h-3.5 w-3.5 text-amber-500" />
-                        <span>Thêm tủ vào {zone.name}</span>
-                      </button>
+                      <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+                        <button
+                          type="button"
+                          onClick={() => handleExportPdf(zone.id)}
+                          disabled={isExportingPdf || isLoading}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 disabled:opacity-60"
+                          title={`Xuất PDF sơ đồ ${zone.name}`}
+                        >
+                          <FileDown className="h-3.5 w-3.5 text-rose-500" />
+                          <span>Xuất PDF {zone.name}</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => handleOpenAddCabinet(zone.id)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
+                        >
+                          <Plus className="h-3.5 w-3.5 text-amber-500" />
+                          <span>Thêm tủ vào {zone.name}</span>
+                        </button>
+                      </div>
                     </div>
 
                     {/* Empty Zone State */}
@@ -1071,7 +1176,7 @@ export function LockerManager() {
                                 <div
                                   className="grid gap-2"
                                   style={{
-                                    gridTemplateColumns: `repeat(${cabinet.colsCount}, minmax(66px, 1fr))`,
+                                    gridTemplateColumns: `repeat(${cabinet.colsCount}, minmax(78px, 1fr))`,
                                   }}
                                 >
                                   {cabSlots.map((slot) => {
@@ -1109,23 +1214,23 @@ export function LockerManager() {
                                           handleSlotMouseEnter(e, slot, cabinet.name, zone.name)
                                         }
                                         onBlur={() => setHoveredTooltip(null)}
-                                        className={`relative flex flex-col justify-between p-2 rounded-lg border text-left transition-all duration-150 min-h-[68px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 ${cellStyle} ${highlightClass}`}
+                                        className={`relative flex flex-col justify-between p-2 rounded-lg border text-left transition-all duration-150 min-h-[72px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 ${cellStyle} ${highlightClass}`}
                                       >
                                         {/* Top row: Slot label + locker latch handle */}
                                         <div className="flex items-center justify-between gap-1 w-full">
                                           <span
-                                            className="font-mono text-[10px] font-bold tabular-nums opacity-85 truncate"
+                                            className="font-mono text-[16px] leading-none font-bold tabular-nums opacity-90 truncate"
                                             title={slot.label}
                                           >
                                             {slot.label || String(slot.slotNumber).padStart(2, '0')}
                                           </span>
                                           <span
                                             aria-hidden="true"
-                                            className={`h-2.5 w-1 rounded-full shrink-0 ${isOccupied
-                                              ? 'bg-emerald-500'
-                                              : isMaint
-                                                ? 'bg-rose-500'
-                                                : 'bg-yellow-400 dark:bg-yellow-400/80'
+                                            className={`h-3.5 w-1 rounded-full shrink-0 ${isOccupied
+                                                ? 'bg-emerald-500'
+                                                : isMaint
+                                                  ? 'bg-rose-500'
+                                                  : 'bg-yellow-400 dark:bg-yellow-400/80'
                                               }`}
                                           />
                                         </div>
@@ -1134,7 +1239,7 @@ export function LockerManager() {
                                         <div className="mt-1.5 w-full overflow-hidden">
                                           {isOccupied ? (
                                             <div className="space-y-0.5">
-                                              <div className="text-[11px] font-semibold truncate leading-tight">
+                                              <div className="text-[13px] font-semibold leading-tight truncate">
                                                 {slot.employeeName}
                                               </div>
                                               <div className="text-[10px] font-mono text-emerald-700 dark:text-emerald-400 truncate tabular-nums">
@@ -1142,12 +1247,12 @@ export function LockerManager() {
                                               </div>
                                             </div>
                                           ) : isMaint ? (
-                                            <div className="flex items-center gap-1 text-[10px] font-semibold text-rose-700 dark:text-rose-400">
-                                              <Wrench className="h-3 w-3 shrink-0" />
+                                            <div className="flex items-center gap-1 text-[13px] font-semibold text-rose-700 dark:text-rose-400">
+                                              <Wrench className="h-3.5 w-3.5 shrink-0" />
                                               <span className="truncate">Bảo trì</span>
                                             </div>
                                           ) : (
-                                            <div className="text-[10px] font-medium text-yellow-700/90 dark:text-yellow-300/90">
+                                            <div className="text-[13px] font-medium text-yellow-700/90 dark:text-yellow-300/90">
                                               Trống
                                             </div>
                                           )}
@@ -1721,8 +1826,8 @@ export function LockerManager() {
                 type="button"
                 onClick={() => setSlotModalTab('setup')}
                 className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md transition-colors ${slotModalTab === 'setup'
-                  ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-white shadow-sm'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                    ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-white shadow-sm'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                   }`}
               >
                 <User className="h-3.5 w-3.5" />
@@ -1732,8 +1837,8 @@ export function LockerManager() {
                 type="button"
                 onClick={() => setSlotModalTab('history')}
                 className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md transition-colors ${slotModalTab === 'history'
-                  ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-white shadow-sm'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                    ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-white shadow-sm'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                   }`}
               >
                 <History className="h-3.5 w-3.5" />
@@ -1772,8 +1877,8 @@ export function LockerManager() {
                       setSlotError(null);
                     }}
                     className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-md text-xs font-semibold transition-colors ${slotActionMode === 'OCCUPIED'
-                      ? 'bg-white dark:bg-slate-950 text-emerald-700 dark:text-emerald-400 shadow-sm'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                        ? 'bg-white dark:bg-slate-950 text-emerald-700 dark:text-emerald-400 shadow-sm'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                       }`}
                   >
                     <UserCheck className="h-3.5 w-3.5 shrink-0" />
@@ -1786,8 +1891,8 @@ export function LockerManager() {
                       setSlotError(null);
                     }}
                     className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-md text-xs font-semibold transition-colors ${slotActionMode === 'EMPTY'
-                      ? 'bg-white dark:bg-slate-950 text-yellow-700 dark:text-yellow-400 shadow-sm'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                        ? 'bg-white dark:bg-slate-950 text-yellow-700 dark:text-yellow-400 shadow-sm'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                       }`}
                   >
                     <UserMinus className="h-3.5 w-3.5 shrink-0" />
@@ -1800,8 +1905,8 @@ export function LockerManager() {
                       setSlotError(null);
                     }}
                     className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-md text-xs font-semibold transition-colors ${slotActionMode === 'MAINTENANCE'
-                      ? 'bg-white dark:bg-slate-950 text-rose-700 dark:text-rose-400 shadow-sm'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                        ? 'bg-white dark:bg-slate-950 text-rose-700 dark:text-rose-400 shadow-sm'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                       }`}
                   >
                     <Wrench className="h-3.5 w-3.5 shrink-0" />

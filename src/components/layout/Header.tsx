@@ -80,25 +80,25 @@ export function Header({ onOpenQuickStockIn, onOpenQuickStockOut }: HeaderProps)
 
   const matchedItems = trimmedQuery
     ? items.filter((item) => {
-        const nameNorm = removeAccents(item.name.toLowerCase());
-        const codeNorm = removeAccents(item.code.toLowerCase());
-        const catNorm = removeAccents((item.categoryName || '').toLowerCase());
-        const whNorm = removeAccents((item.warehouseName || '').toLowerCase());
-        const noteNorm = removeAccents((item.note || '').toLowerCase());
+      const nameNorm = removeAccents(item.name.toLowerCase());
+      const codeNorm = removeAccents(item.code.toLowerCase());
+      const catNorm = removeAccents((item.categoryName || '').toLowerCase());
+      const whNorm = removeAccents((item.warehouseName || '').toLowerCase());
+      const noteNorm = removeAccents((item.note || '').toLowerCase());
 
-        return (
-          codeNorm.includes(normalizedQuery) ||
-          nameNorm.includes(normalizedQuery) ||
-          catNorm.includes(normalizedQuery) ||
-          whNorm.includes(normalizedQuery) ||
-          noteNorm.includes(normalizedQuery)
-        );
-      })
+      return (
+        codeNorm.includes(normalizedQuery) ||
+        nameNorm.includes(normalizedQuery) ||
+        catNorm.includes(normalizedQuery) ||
+        whNorm.includes(normalizedQuery) ||
+        noteNorm.includes(normalizedQuery)
+      );
+    })
     : [];
 
   // Tab Titles mapping
   const tabTitles: Record<string, { title: string; subtitle: string }> = {
-    dashboard: { title: 'Sales Activity Dashboard', subtitle: 'Tổng quan chỉ số kho & hiệu suất vận hành' },
+    dashboard: { title: 'Tổng hợp số liệu', subtitle: 'Tổng quan chỉ số kho & hiệu suất vận hành' },
     warehouses: { title: 'Quản Lý Kho', subtitle: 'Danh sách các phòng kho & địa điểm lưu trữ vật tư' },
     items: { title: 'Danh Mục Hàng Hóa', subtitle: 'Quản lý thông tin, mã hàng, đơn vị tính & định mức tồn' },
     'stock-in': { title: 'Phiếu Nhập Kho', subtitle: 'Tạo phiếu nhập vật tư & tự động cộng tồn kho' },

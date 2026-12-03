@@ -22,11 +22,17 @@ export default function App() {
   const { isAuthenticated } = useAuthStore();
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
 
-  // Load real data from SQL Server on mount and ensure initial tab is dashboard
+  // Ensure initial tab is dashboard on mount
   useEffect(() => {
     setActiveTab('dashboard');
-    fetchFromSQLServer();
-  }, [fetchFromSQLServer, setActiveTab]);
+  }, [setActiveTab]);
+
+  // Load real data from SQL Server once authenticated
+  useEffect(() => {
+    if (isAuthenticated) {
+      fetchFromSQLServer();
+    }
+  }, [isAuthenticated, fetchFromSQLServer]);
 
   // Sync html element dark class
   useEffect(() => {
