@@ -284,9 +284,11 @@ export function Dashboard() {
                       backgroundColor: '#0f172a',
                       borderColor: '#334155',
                       borderRadius: '12px',
-                      color: '#fff',
+                      color: '#ffffff',
                       fontSize: '12px',
                     }}
+                    itemStyle={{ color: '#ffffff' }}
+                    labelStyle={{ color: '#ffffff', fontWeight: 600 }}
                     formatter={(val: any) => [`${formatNumber(Number(val))} đơn vị`, 'Số lượng']}
                   />
                 </PieChart>

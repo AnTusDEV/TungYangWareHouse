@@ -914,9 +914,11 @@ export function StatisticsView() {
                         backgroundColor: '#0f172a',
                         borderColor: '#334155',
                         borderRadius: '12px',
-                        color: '#fff',
+                        color: '#ffffff',
                         fontSize: '12px',
                       }}
+                      itemStyle={{ color: '#ffffff' }}
+                      labelStyle={{ color: '#ffffff', fontWeight: 600 }}
                       formatter={(value: any) => [`${formatNumber(Number(value))} sản phẩm`, 'Đã nhận']}
                       labelFormatter={(_label, payload) => payload?.[0]?.payload?.fullName || _label}
                     />
@@ -966,9 +968,11 @@ export function StatisticsView() {
                         backgroundColor: '#0f172a',
                         borderColor: '#334155',
                         borderRadius: '12px',
-                        color: '#fff',
+                        color: '#ffffff',
                         fontSize: '12px',
                       }}
+                      itemStyle={{ color: '#ffffff' }}
+                      labelStyle={{ color: '#ffffff', fontWeight: 600 }}
                       formatter={(value: any, _name: any, props: any) => [
                         `${formatNumber(Number(value))} ${props?.payload?.unitName || 'đơn vị'}`,
                         'Đã cấp',

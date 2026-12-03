@@ -103,6 +103,7 @@ export function Header({ onOpenQuickStockIn, onOpenQuickStockOut }: HeaderProps)
     items: { title: 'Danh Mục Hàng Hóa', subtitle: 'Quản lý thông tin, mã hàng, đơn vị tính & định mức tồn' },
     'stock-in': { title: 'Phiếu Nhập Kho', subtitle: 'Tạo phiếu nhập vật tư & tự động cộng tồn kho' },
     'stock-out': { title: 'Phiếu Xuất Kho', subtitle: 'Tạo phiếu xuất cấp phát & tự động trừ tồn kho' },
+    lockers: { title: 'Quản Lý Tủ Đồ', subtitle: 'Sơ đồ tủ đồ theo khu vực, cấp phát nhân viên & lịch sử thay đổi' },
     statistics: { title: 'Thống Kê Cấp Phát', subtitle: 'Thống kê sản phẩm đã cấp phát theo bộ phận và mặt hàng theo tuần, tháng, quý, năm' },
     reports: { title: 'Báo Cáo Thống Kê', subtitle: 'Thống kê tổng hợp Nhập - Xuất - Tồn & phân tích mặt hàng' },
     categories: { title: 'Quản Lý Danh Mục', subtitle: 'Phân loại nhóm hàng & danh mục đơn vị tính linh hoạt' },

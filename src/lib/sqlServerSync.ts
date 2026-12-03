@@ -97,7 +97,7 @@ export async function initSQLServerTables(config: SQLServerConfig): Promise<{ su
   }
 }
 
-function withConfigMeta(config: SQLServerConfig): SQLServerConfig {
+export function withConfigMeta(config: SQLServerConfig): SQLServerConfig {
   return {
     ...config,
     isCustom: config?.isCustom !== undefined ? config.isCustom : hasCustomSQLServerConfig(),

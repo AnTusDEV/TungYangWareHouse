@@ -14,6 +14,7 @@ import {
   Users,
   AlertTriangle,
   PieChart,
+  LayoutGrid,
 } from 'lucide-react';
 import { useInventoryStore } from '../../store/useInventoryStore';
 import { useAuthStore } from '../../store/useAuthStore';
@@ -37,6 +38,7 @@ export function Sidebar({ isCollapsed, setIsCollapsed }: SidebarProps) {
     { id: 'items', label: 'Hàng hóa', icon: <Package className="h-4 w-4" />, badge: outOfStockCount > 0 ? outOfStockCount : undefined },
     { id: 'stock-in', label: 'Nhập kho', icon: <ArrowDownLeft className="h-4 w-4 text-emerald-500" /> },
     { id: 'stock-out', label: 'Xuất kho', icon: <ArrowUpRight className="h-4 w-4 text-rose-500" /> },
+    { id: 'lockers', label: 'Quản lý tủ đồ', icon: <LayoutGrid className="h-4 w-4 text-amber-500" /> },
     { id: 'statistics', label: 'Thống kê', icon: <PieChart className="h-4 w-4" /> },
     { id: 'reports', label: 'Báo cáo', icon: <BarChart3 className="h-4 w-4" /> },
     { id: 'categories', label: 'Danh mục', icon: <Boxes className="h-4 w-4" /> },

@@ -382,8 +382,11 @@ app.post('/api/auth/login', async (req, res) => {
       message: 'Đăng nhập thành công',
     });
   } catch (err: any) {
-    console.error('Login Error:', err);
-    res.status(err?.statusCode || 500).json({ success: false, message: err.message || 'Lỗi hệ thống khi đăng nhập' });
+    logMssqlRouteError('Login Error', err, extractMssqlConfig(req));
+    const friendlyMsg = isMssqlConnectionError(err)
+      ? getFriendlyMssqlErrorMessage(err, 'Không thể kết nối tới SQL Server để đăng nhập', extractMssqlConfig(req))
+      : (err.message || 'Lỗi hệ thống khi đăng nhập');
+    res.status(err?.statusCode || 500).json({ success: false, message: friendlyMsg });
   }
 });
 
@@ -702,6 +705,43 @@ async function getMSSQLPool(config: any, includeDatabase = true) {
   return pool;
 }
 
+function isMssqlConnectionError(err: any): boolean {
+  const code = String(err?.code || err?.originalError?.code || '').toUpperCase();
+  const msg = String(err?.message || '');
+  return (
+    err?.name === 'ConnectionError' ||
+    err instanceof DbConnectionError ||
+    ['ESOCKET', 'ENOTFOUND', 'ECONNREFUSED', 'ETIMEDOUT', 'EHOSTUNREACH', 'ENETUNREACH', 'ECONNRESET'].includes(code) ||
+    /ENOTFOUND|ECONNREFUSED|ETIMEDOUT|Failed to connect to/i.test(msg)
+  );
+}
+
+function getFriendlyMssqlErrorMessage(err: any, fallback: string, config?: any): string {
+  const host = config?.host || process.env.MSSQL_HOST || 'SERVER_LAN';
+  const port = Number(config?.port || process.env.MSSQL_PORT || 1433);
+  const code = String(err?.code || err?.originalError?.code || '').toUpperCase();
+  const msg = String(err?.message || '');
+
+  if (code === 'ENOTFOUND' || /ENOTFOUND/i.test(msg)) {
+    return `Không tìm thấy máy chủ SQL Server (${host}:${port}). Vui lòng kiểm tra kết nối mạng LAN hoặc cấu hình máy chủ trong Cài đặt.`;
+  }
+  if (code === 'ECONNREFUSED' || /ECONNREFUSED/i.test(msg)) {
+    return `Máy chủ SQL Server (${host}:${port}) từ chối kết nối. Vui lòng kiểm tra dịch vụ SQL Server và cổng ${port}.`;
+  }
+  if (code === 'ETIMEDOUT' || code === 'ESOCKET' || /ETIMEDOUT|timeout/i.test(msg)) {
+    return `Hết thời gian kết nối tới SQL Server (${host}:${port}).`;
+  }
+  return err?.message || fallback;
+}
+
+function logMssqlRouteError(label: string, err: any, config?: any) {
+  if (isMssqlConnectionError(err)) {
+    console.warn(`[MSSQL] ${label}: ${getFriendlyMssqlErrorMessage(err, 'Không thể kết nối SQL Server', config)}`);
+    return;
+  }
+  console.error(label, err?.message || err);
+}
+
 // 1. Test SQL Server Connection
 app.post('/api/mssql/test', async (req, res) => {
   let pool;
@@ -733,10 +773,10 @@ app.post('/api/mssql/test', async (req, res) => {
     if (pool) {
       try { await pool.close(); } catch (_) { }
     }
-    console.error('SQL Server Test Connection Error:', err);
+    logMssqlRouteError('SQL Server Test Connection Error', err, req.body);
     res.status(400).json({
       success: false,
-      message: err.message || 'Không thể kết nối tới SQL Server',
+      message: getFriendlyMssqlErrorMessage(err, 'Không thể kết nối tới SQL Server', req.body),
       code: err.code,
     });
   }
@@ -950,6 +990,9 @@ app.post('/api/mssql/init-tables', async (req, res) => {
       `);
     }
 
+    // Ensure Locker Management tables & default 2 zones
+    await ensureLockerTables(pool);
+
     await pool.close();
 
     res.json({
@@ -960,10 +1003,10 @@ app.post('/api/mssql/init-tables', async (req, res) => {
     if (pool) {
       try { await pool.close(); } catch (_) { }
     }
-    console.error('SQL Server Init Tables Error:', err);
+    logMssqlRouteError('SQL Server Init Tables Error', err, req.body);
     res.status(400).json({
       success: false,
-      message: err.message || 'Không thể khởi tạo bảng trên SQL Server',
+      message: getFriendlyMssqlErrorMessage(err, 'Không thể khởi tạo bảng trên SQL Server', req.body),
     });
   }
 });
@@ -1019,10 +1062,13 @@ app.post('/api/mssql/fetch-all', async (req, res) => {
     if (pool) {
       try { await pool.close(); } catch (_) { }
     }
-    console.error('SQL Server Fetch All Error:', err);
-    res.status(400).json({
+    const friendlyMsg = getFriendlyMssqlErrorMessage(err, 'Lỗi khi tải dữ liệu từ SQL Server', req.body);
+    logMssqlRouteError('SQL Server Fetch All Error', err, req.body);
+    const status = isMssqlConnectionError(err) ? 200 : 400;
+    res.status(status).json({
       success: false,
-      message: err.message || 'Lỗi khi tải dữ liệu từ SQL Server',
+      offline: isMssqlConnectionError(err),
+      message: friendlyMsg,
     });
   }
 });
@@ -1975,6 +2021,839 @@ app.post('/api/mssql/delete-user', async (req, res) => {
   } catch (err: any) {
     if (pool) { try { await pool.close(); } catch (_) { } }
     res.status(400).json({ success: false, message: err.message });
+  }
+});
+
+// ==========================================
+// LOCKER MANAGEMENT (QUẢN LÝ TỦ ĐỒ) ENDPOINTS
+// ==========================================
+
+async function ensureLockerTables(pool: mssql.ConnectionPool) {
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = N'locker_zones')
+    CREATE TABLE locker_zones (
+      id VARCHAR(50) PRIMARY KEY,
+      code VARCHAR(50) NOT NULL,
+      name NVARCHAR(255) NOT NULL,
+      description NVARCHAR(MAX),
+      sort_order INT DEFAULT 0,
+      created_at DATETIME DEFAULT GETDATE(),
+      updated_at DATETIME DEFAULT GETDATE()
+    );
+
+    IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = N'locker_cabinets')
+    CREATE TABLE locker_cabinets (
+      id VARCHAR(50) PRIMARY KEY,
+      zone_id VARCHAR(50) NOT NULL,
+      code VARCHAR(50) NOT NULL,
+      name NVARCHAR(255) NOT NULL,
+      location NVARCHAR(255),
+      rows_count INT NOT NULL DEFAULT 4,
+      cols_count INT NOT NULL DEFAULT 5,
+      description NVARCHAR(MAX),
+      sort_order INT DEFAULT 0,
+      created_at DATETIME DEFAULT GETDATE(),
+      updated_at DATETIME DEFAULT GETDATE()
+    );
+
+    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'locker_cabinets') AND name = N'location')
+      ALTER TABLE locker_cabinets ADD location NVARCHAR(255) NULL;
+
+    IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = N'locker_slots')
+    CREATE TABLE locker_slots (
+      id VARCHAR(50) PRIMARY KEY,
+      cabinet_id VARCHAR(50) NOT NULL,
+      zone_id VARCHAR(50) NOT NULL,
+      slot_number INT NOT NULL,
+      row_index INT NOT NULL,
+      col_index INT NOT NULL,
+      label NVARCHAR(50) NOT NULL,
+      status VARCHAR(20) NOT NULL DEFAULT 'EMPTY',
+      employee_name NVARCHAR(255),
+      employee_code VARCHAR(50),
+      department NVARCHAR(255),
+      note NVARCHAR(MAX),
+      assigned_at DATETIME NULL,
+      updated_at DATETIME DEFAULT GETDATE()
+    );
+
+    IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = N'locker_history')
+    CREATE TABLE locker_history (
+      id VARCHAR(50) PRIMARY KEY,
+      zone_id VARCHAR(50),
+      zone_name NVARCHAR(255),
+      cabinet_id VARCHAR(50),
+      cabinet_name NVARCHAR(255),
+      slot_id VARCHAR(50) NOT NULL,
+      slot_label NVARCHAR(50) NOT NULL,
+      action_type VARCHAR(30) NOT NULL,
+      previous_employee_name NVARCHAR(255),
+      previous_employee_code VARCHAR(50),
+      previous_department NVARCHAR(255),
+      new_employee_name NVARCHAR(255),
+      new_employee_code VARCHAR(50),
+      new_department NVARCHAR(255),
+      changed_by NVARCHAR(255),
+      note NVARCHAR(MAX),
+      created_at DATETIME DEFAULT GETDATE()
+    );
+  `);
+
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT 1 FROM locker_zones)
+    BEGIN
+      IF NOT EXISTS (SELECT 1 FROM locker_zones WHERE id = 'zone_a')
+        INSERT INTO locker_zones (id, code, name, description, sort_order, created_at, updated_at)
+        VALUES ('zone_a', 'KHU_1', N'Khu 1', N'Khu vực tủ đồ 1 (7 tủ - 190 ngăn)', 1, GETDATE(), GETDATE());
+      IF NOT EXISTS (SELECT 1 FROM locker_zones WHERE id = 'zone_b')
+        INSERT INTO locker_zones (id, code, name, description, sort_order, created_at, updated_at)
+        VALUES ('zone_b', 'KHU_2', N'Khu 2', N'Khu vực tủ đồ 2 (7 tủ - 178 ngăn)', 2, GETDATE(), GETDATE());
+    END
+  `);
+
+  const cabCountRes = await pool.request().query('SELECT COUNT(*) as cnt FROM locker_cabinets');
+  const cabCount = Number(cabCountRes.recordset?.[0]?.cnt || 0);
+  if (cabCount === 0) {
+    // Normalize initial default zone names to Khu 1 / Khu 2 if untouched
+    await pool.request().query(`
+      UPDATE locker_zones SET code = 'KHU_1', name = N'Khu 1', description = N'Khu vực tủ đồ 1 (7 tủ - 190 ngăn)', updated_at = GETDATE()
+      WHERE id = 'zone_a' AND name = N'Khu A';
+      UPDATE locker_zones SET code = 'KHU_2', name = N'Khu 2', description = N'Khu vực tủ đồ 2 (7 tủ - 178 ngăn)', updated_at = GETDATE()
+      WHERE id = 'zone_b' AND name = N'Khu B';
+    `);
+
+    const seedCabinets: {
+      id: string;
+      zoneId: string;
+      code: string;
+      name: string;
+      location: string;
+      rowsCount: number;
+      colsCount: number;
+      sortOrder: number;
+    }[] = [
+        // KHU 1: Tủ 1,7 = 20 ngăn (4x5); Tủ 2,3,4,5,6 = 30 ngăn (5x6)
+        { id: 'cab_k1_t1', zoneId: 'zone_a', code: 'K1-T1', name: 'Tủ 1', location: 'Khu 1 - Vị trí tủ số 1', rowsCount: 4, colsCount: 5, sortOrder: 1 },
+        { id: 'cab_k1_t2', zoneId: 'zone_a', code: 'K1-T2', name: 'Tủ 2', location: 'Khu 1 - Vị trí tủ số 2', rowsCount: 5, colsCount: 6, sortOrder: 2 },
+        { id: 'cab_k1_t3', zoneId: 'zone_a', code: 'K1-T3', name: 'Tủ 3', location: 'Khu 1 - Vị trí tủ số 3', rowsCount: 5, colsCount: 6, sortOrder: 3 },
+        { id: 'cab_k1_t4', zoneId: 'zone_a', code: 'K1-T4', name: 'Tủ 4', location: 'Khu 1 - Vị trí tủ số 4', rowsCount: 5, colsCount: 6, sortOrder: 4 },
+        { id: 'cab_k1_t5', zoneId: 'zone_a', code: 'K1-T5', name: 'Tủ 5', location: 'Khu 1 - Vị trí tủ số 5', rowsCount: 5, colsCount: 6, sortOrder: 5 },
+        { id: 'cab_k1_t6', zoneId: 'zone_a', code: 'K1-T6', name: 'Tủ 6', location: 'Khu 1 - Vị trí tủ số 6', rowsCount: 5, colsCount: 6, sortOrder: 6 },
+        { id: 'cab_k1_t7', zoneId: 'zone_a', code: 'K1-T7', name: 'Tủ 7', location: 'Khu 1 - Vị trí tủ số 7', rowsCount: 4, colsCount: 5, sortOrder: 7 },
+        // KHU 2: Tủ 1,2 = 24 ngăn (4x6); Tủ 3,4 = 20 ngăn (4x5); Tủ 5,6,7 = 30 ngăn (5x6)
+        { id: 'cab_k2_t1', zoneId: 'zone_b', code: 'K2-T1', name: 'Tủ 1', location: 'Khu 2 - Vị trí tủ số 1', rowsCount: 4, colsCount: 6, sortOrder: 1 },
+        { id: 'cab_k2_t2', zoneId: 'zone_b', code: 'K2-T2', name: 'Tủ 2', location: 'Khu 2 - Vị trí tủ số 2', rowsCount: 4, colsCount: 6, sortOrder: 2 },
+        { id: 'cab_k2_t3', zoneId: 'zone_b', code: 'K2-T3', name: 'Tủ 3', location: 'Khu 2 - Vị trí tủ số 3', rowsCount: 4, colsCount: 5, sortOrder: 3 },
+        { id: 'cab_k2_t4', zoneId: 'zone_b', code: 'K2-T4', name: 'Tủ 4', location: 'Khu 2 - Vị trí tủ số 4', rowsCount: 4, colsCount: 5, sortOrder: 4 },
+        { id: 'cab_k2_t5', zoneId: 'zone_b', code: 'K2-T5', name: 'Tủ 5', location: 'Khu 2 - Vị trí tủ số 5', rowsCount: 5, colsCount: 6, sortOrder: 5 },
+        { id: 'cab_k2_t6', zoneId: 'zone_b', code: 'K2-T6', name: 'Tủ 6', location: 'Khu 2 - Vị trí tủ số 6', rowsCount: 5, colsCount: 6, sortOrder: 6 },
+        { id: 'cab_k2_t7', zoneId: 'zone_b', code: 'K2-T7', name: 'Tủ 7', location: 'Khu 2 - Vị trí tủ số 7', rowsCount: 5, colsCount: 6, sortOrder: 7 },
+      ];
+
+    const seedTx = new mssql.Transaction(pool);
+    await seedTx.begin();
+    try {
+      for (const cab of seedCabinets) {
+        const cabReq = new mssql.Request(seedTx);
+        const total = cab.rowsCount * cab.colsCount;
+        cabReq.input('id', mssql.VarChar(50), cab.id);
+        cabReq.input('zone_id', mssql.VarChar(50), cab.zoneId);
+        cabReq.input('code', mssql.VarChar(50), cab.code);
+        cabReq.input('name', mssql.NVarChar(255), cab.name);
+        cabReq.input('location', mssql.NVarChar(255), cab.location);
+        cabReq.input('rows_count', mssql.Int, cab.rowsCount);
+        cabReq.input('cols_count', mssql.Int, cab.colsCount);
+        cabReq.input('description', mssql.NVarChar(mssql.MAX), `Tủ ${total} ngăn (${cab.rowsCount}×${cab.colsCount})`);
+        cabReq.input('sort_order', mssql.Int, cab.sortOrder);
+
+        await cabReq.query(`
+          IF NOT EXISTS (SELECT 1 FROM locker_cabinets WHERE id = @id)
+          INSERT INTO locker_cabinets (id, zone_id, code, name, location, rows_count, cols_count, description, sort_order, created_at, updated_at)
+          VALUES (@id, @zone_id, @code, @name, @location, @rows_count, @cols_count, @description, @sort_order, GETDATE(), GETDATE());
+        `);
+
+        for (let num = 1; num <= total; num++) {
+          const rIdx = Math.floor((num - 1) / cab.colsCount) + 1;
+          const cIdx = ((num - 1) % cab.colsCount) + 1;
+          const slotLabel = `${cab.code}-${String(num).padStart(2, '0')}`;
+          const slotId = `slot_${cab.id}_${String(num).padStart(2, '0')}`;
+          const sReq = new mssql.Request(seedTx);
+          sReq.input('id', mssql.VarChar(50), slotId);
+          sReq.input('cabinet_id', mssql.VarChar(50), cab.id);
+          sReq.input('zone_id', mssql.VarChar(50), cab.zoneId);
+          sReq.input('slot_number', mssql.Int, num);
+          sReq.input('row_index', mssql.Int, rIdx);
+          sReq.input('col_index', mssql.Int, cIdx);
+          sReq.input('label', mssql.NVarChar(50), slotLabel);
+          await sReq.query(`
+            IF NOT EXISTS (SELECT 1 FROM locker_slots WHERE id = @id)
+            INSERT INTO locker_slots (id, cabinet_id, zone_id, slot_number, row_index, col_index, label, status, updated_at)
+            VALUES (@id, @cabinet_id, @zone_id, @slot_number, @row_index, @col_index, @label, 'EMPTY', GETDATE());
+          `);
+        }
+      }
+      await seedTx.commit();
+    } catch (seedErr) {
+      try { await seedTx.rollback(); } catch (_) { }
+      throw seedErr;
+    }
+  }
+}
+
+function mapLockerZone(row: any) {
+  return {
+    id: String(row.id || '').trim(),
+    code: String(row.code || '').trim(),
+    name: String(row.name || ''),
+    description: row.description ? String(row.description) : '',
+    sortOrder: Number(row.sort_order) || 0,
+  };
+}
+
+function mapLockerCabinet(row: any) {
+  return {
+    id: String(row.id || '').trim(),
+    zoneId: String(row.zone_id || '').trim(),
+    code: String(row.code || '').trim(),
+    name: String(row.name || ''),
+    location: row.location ? String(row.location) : '',
+    rowsCount: Number(row.rows_count) || 1,
+    colsCount: Number(row.cols_count) || 1,
+    description: row.description ? String(row.description) : '',
+    sortOrder: Number(row.sort_order) || 0,
+  };
+}
+
+function mapLockerSlot(row: any) {
+  const statusRaw = String(row.status || 'EMPTY').trim().toUpperCase();
+  const status = statusRaw === 'OCCUPIED' || statusRaw === 'MAINTENANCE' ? statusRaw : 'EMPTY';
+  return {
+    id: String(row.id || '').trim(),
+    cabinetId: String(row.cabinet_id || '').trim(),
+    zoneId: String(row.zone_id || '').trim(),
+    slotNumber: Number(row.slot_number) || 0,
+    rowIndex: Number(row.row_index) || 1,
+    colIndex: Number(row.col_index) || 1,
+    label: String(row.label || '').trim(),
+    status,
+    employeeName: row.employee_name ? String(row.employee_name) : '',
+    employeeCode: row.employee_code ? String(row.employee_code).trim() : '',
+    department: row.department ? String(row.department) : '',
+    note: row.note ? String(row.note) : '',
+    assignedAt: row.assigned_at ? new Date(row.assigned_at).toISOString() : undefined,
+    updatedAt: row.updated_at ? new Date(row.updated_at).toISOString() : undefined,
+  };
+}
+
+function mapLockerHistory(row: any) {
+  return {
+    id: String(row.id || '').trim(),
+    zoneId: String(row.zone_id || '').trim(),
+    zoneName: String(row.zone_name || ''),
+    cabinetId: String(row.cabinet_id || '').trim(),
+    cabinetName: String(row.cabinet_name || ''),
+    slotId: String(row.slot_id || '').trim(),
+    slotLabel: String(row.slot_label || '').trim(),
+    actionType: String(row.action_type || 'UPDATE').trim(),
+    previousEmployeeName: row.previous_employee_name ? String(row.previous_employee_name) : '',
+    previousEmployeeCode: row.previous_employee_code ? String(row.previous_employee_code).trim() : '',
+    previousDepartment: row.previous_department ? String(row.previous_department) : '',
+    newEmployeeName: row.new_employee_name ? String(row.new_employee_name) : '',
+    newEmployeeCode: row.new_employee_code ? String(row.new_employee_code).trim() : '',
+    newDepartment: row.new_department ? String(row.new_department) : '',
+    changedBy: row.changed_by ? String(row.changed_by) : '',
+    note: row.note ? String(row.note) : '',
+    createdAt: row.created_at ? new Date(row.created_at).toISOString() : new Date().toISOString(),
+  };
+}
+
+// Fetch all locker zones, cabinets, slots, and history
+app.post('/api/mssql/lockers/fetch', async (req, res) => {
+  let pool;
+  try {
+    const config = req.body?.config || req.body;
+    pool = await getMSSQLPool(config, true);
+    await ensureLockerTables(pool);
+
+    const zonesRes = await pool.request().query('SELECT * FROM locker_zones ORDER BY sort_order ASC, created_at ASC');
+    const cabinetsRes = await pool.request().query('SELECT * FROM locker_cabinets ORDER BY sort_order ASC, created_at ASC');
+    const slotsRes = await pool.request().query('SELECT * FROM locker_slots ORDER BY cabinet_id ASC, slot_number ASC');
+    const historyRes = await pool.request().query('SELECT TOP 500 * FROM locker_history ORDER BY created_at DESC');
+
+    await pool.close();
+
+    res.json({
+      success: true,
+      zones: (zonesRes.recordset || []).map(mapLockerZone),
+      cabinets: (cabinetsRes.recordset || []).map(mapLockerCabinet),
+      slots: (slotsRes.recordset || []).map(mapLockerSlot),
+      history: (historyRes.recordset || []).map(mapLockerHistory),
+    });
+  } catch (err: any) {
+    if (pool) { try { await pool.close(); } catch (_) { } }
+    const friendlyMsg = getFriendlyMssqlErrorMessage(err, 'Không thể tải dữ liệu tủ đồ từ SQL Server', req.body?.config);
+    logMssqlRouteError('SQL Server Fetch Lockers Error', err, req.body?.config);
+    const status = isMssqlConnectionError(err) ? 200 : 400;
+    res.status(status).json({
+      success: false,
+      offline: isMssqlConnectionError(err),
+      message: friendlyMsg,
+    });
+  }
+});
+
+// Save/Rename Locker Zone
+app.post('/api/mssql/lockers/save-zone', async (req, res) => {
+  let pool;
+  try {
+    const { config, zone } = req.body || {};
+    if (!zone?.id || !String(zone?.name || '').trim()) {
+      return res.status(400).json({ success: false, message: 'Thiếu mã hoặc tên khu vực tủ đồ' });
+    }
+
+    pool = await getMSSQLPool(config, true);
+    await ensureLockerTables(pool);
+
+    const request = pool.request();
+    request.input('id', mssql.VarChar(50), String(zone.id).trim());
+    request.input('code', mssql.VarChar(50), String(zone.code || zone.id).trim());
+    request.input('name', mssql.NVarChar(255), String(zone.name).trim());
+    request.input('description', mssql.NVarChar(mssql.MAX), String(zone.description || '').trim());
+    request.input('sort_order', mssql.Int, Math.round(Number(zone.sortOrder) || 0));
+
+    await request.query(`
+      IF EXISTS (SELECT 1 FROM locker_zones WHERE id = @id)
+      BEGIN
+        UPDATE locker_zones SET
+          code = @code,
+          name = @name,
+          description = @description,
+          sort_order = @sort_order,
+          updated_at = GETDATE()
+        WHERE id = @id;
+      END
+      ELSE
+      BEGIN
+        INSERT INTO locker_zones (id, code, name, description, sort_order, created_at, updated_at)
+        VALUES (@id, @code, @name, @description, @sort_order, GETDATE(), GETDATE());
+      END
+    `);
+
+    const readReq = pool.request();
+    readReq.input('id', mssql.VarChar(50), String(zone.id).trim());
+    const readRes = await readReq.query('SELECT * FROM locker_zones WHERE id = @id');
+
+    await pool.close();
+    res.json({ success: true, zone: readRes.recordset?.[0] ? mapLockerZone(readRes.recordset[0]) : zone });
+  } catch (err: any) {
+    if (pool) { try { await pool.close(); } catch (_) { } }
+    res.status(400).json({ success: false, message: err.message });
+  }
+});
+
+// Save (Add or Update) Locker Cabinet and auto-sync its Rows x Cols slots
+app.post('/api/mssql/lockers/save-cabinet', async (req, res) => {
+  let pool;
+  let transaction: mssql.Transaction | undefined;
+  try {
+    const { config, cabinet } = req.body || {};
+    const zoneId = String(cabinet?.zoneId || '').trim();
+    const code = String(cabinet?.code || '').trim();
+    const name = String(cabinet?.name || '').trim();
+    const location = String(cabinet?.location || '').trim();
+    const rowsCount = Math.round(Number(cabinet?.rowsCount) || 0);
+    const colsCount = Math.round(Number(cabinet?.colsCount) || 0);
+    const description = String(cabinet?.description || '').trim();
+    const sortOrder = Math.round(Number(cabinet?.sortOrder) || 0);
+
+    if (!zoneId || !code || !name) {
+      return res.status(400).json({ success: false, message: 'Vui lòng nhập đầy đủ khu vực, mã tủ và tên tủ' });
+    }
+    if (rowsCount < 1 || rowsCount > 20 || colsCount < 1 || colsCount > 20) {
+      return res.status(400).json({ success: false, message: 'Số hàng và số cột phải từ 1 đến 20' });
+    }
+
+    const cabinetId = String(cabinet?.id || `cab_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`).trim();
+
+    pool = await getMSSQLPool(config, true);
+    await ensureLockerTables(pool);
+
+    transaction = new mssql.Transaction(pool);
+    await transaction.begin();
+
+    // Check duplicate cabinet code in same zone
+    const dupReq = new mssql.Request(transaction);
+    dupReq.input('id', mssql.VarChar(50), cabinetId);
+    dupReq.input('zone_id', mssql.VarChar(50), zoneId);
+    dupReq.input('code', mssql.VarChar(50), code);
+    const dupRes = await dupReq.query(`
+      SELECT TOP 1 id, name FROM locker_cabinets
+      WHERE id <> @id AND zone_id = @zone_id AND LOWER(LTRIM(RTRIM(code))) = LOWER(LTRIM(RTRIM(@code)))
+    `);
+    if (dupRes.recordset && dupRes.recordset.length > 0) {
+      await transaction.rollback();
+      await pool.close();
+      return res.status(400).json({
+        success: false,
+        message: `Mã tủ "${code}" đã tồn tại trong khu vực này (${dupRes.recordset[0].name}).`,
+      });
+    }
+
+    const existReq = new mssql.Request(transaction);
+    existReq.input('id', mssql.VarChar(50), cabinetId);
+    const existRes = await existReq.query('SELECT * FROM locker_cabinets WHERE id = @id');
+    const isUpdate = Boolean(existRes.recordset && existRes.recordset.length > 0);
+
+    const newTotalSlots = rowsCount * colsCount;
+
+    if (isUpdate) {
+      const slotsReq = new mssql.Request(transaction);
+      slotsReq.input('cabinet_id', mssql.VarChar(50), cabinetId);
+      const existingSlotsRes = await slotsReq.query(
+        'SELECT * FROM locker_slots WHERE cabinet_id = @cabinet_id ORDER BY slot_number ASC'
+      );
+      const existingSlots = existingSlotsRes.recordset || [];
+
+      if (newTotalSlots < existingSlots.length) {
+        const occupiedExcess = existingSlots.filter(
+          (s: any) => Number(s.slot_number) > newTotalSlots && String(s.status || '').toUpperCase() === 'OCCUPIED'
+        );
+        if (occupiedExcess.length > 0) {
+          const labels = occupiedExcess.map((s: any) => s.label || s.slot_number).join(', ');
+          await transaction.rollback();
+          await pool.close();
+          return res.status(400).json({
+            success: false,
+            message: `Không thể giảm kích thước tủ xuống ${newTotalSlots} ô vì các ô (${labels}) đang có người sử dụng. Vui lòng trả tủ trước khi thu nhỏ.`,
+          });
+        }
+
+        const delExcessReq = new mssql.Request(transaction);
+        delExcessReq.input('cabinet_id', mssql.VarChar(50), cabinetId);
+        delExcessReq.input('max_slot', mssql.Int, newTotalSlots);
+        await delExcessReq.query('DELETE FROM locker_slots WHERE cabinet_id = @cabinet_id AND slot_number > @max_slot');
+      }
+
+      const updCabReq = new mssql.Request(transaction);
+      updCabReq.input('id', mssql.VarChar(50), cabinetId);
+      updCabReq.input('zone_id', mssql.VarChar(50), zoneId);
+      updCabReq.input('code', mssql.VarChar(50), code);
+      updCabReq.input('name', mssql.NVarChar(255), name);
+      updCabReq.input('location', mssql.NVarChar(255), location);
+      updCabReq.input('rows_count', mssql.Int, rowsCount);
+      updCabReq.input('cols_count', mssql.Int, colsCount);
+      updCabReq.input('description', mssql.NVarChar(mssql.MAX), description);
+      updCabReq.input('sort_order', mssql.Int, sortOrder);
+      await updCabReq.query(`
+        UPDATE locker_cabinets SET
+          zone_id = @zone_id,
+          code = @code,
+          name = @name,
+          location = @location,
+          rows_count = @rows_count,
+          cols_count = @cols_count,
+          description = @description,
+          sort_order = @sort_order,
+          updated_at = GETDATE()
+        WHERE id = @id;
+      `);
+
+      const oldCabinetCode = String(existRes.recordset[0]?.code || '').trim();
+
+      // Update grid coordinates for kept slots, preserve custom labels, insert missing slots
+      for (let num = 1; num <= newTotalSlots; num++) {
+        const rIdx = Math.floor((num - 1) / colsCount) + 1;
+        const cIdx = ((num - 1) % colsCount) + 1;
+        const defaultSlotLabel = `${code}-${String(num).padStart(2, '0')}`;
+        const oldAutoLabel = `${oldCabinetCode}-${String(num).padStart(2, '0')}`;
+        const existingSlot = existingSlots.find((s: any) => Number(s.slot_number) === num);
+
+        if (existingSlot) {
+          const currentLabel = String(existingSlot.label || '').trim();
+          const labelToSave =
+            !currentLabel || (oldCabinetCode && currentLabel === oldAutoLabel)
+              ? defaultSlotLabel
+              : currentLabel;
+
+          const updSlotReq = new mssql.Request(transaction);
+          updSlotReq.input('id', mssql.VarChar(50), String(existingSlot.id).trim());
+          updSlotReq.input('zone_id', mssql.VarChar(50), zoneId);
+          updSlotReq.input('row_index', mssql.Int, rIdx);
+          updSlotReq.input('col_index', mssql.Int, cIdx);
+          updSlotReq.input('label', mssql.NVarChar(50), labelToSave);
+          await updSlotReq.query(`
+            UPDATE locker_slots SET
+              zone_id = @zone_id,
+              row_index = @row_index,
+              col_index = @col_index,
+              label = @label
+            WHERE id = @id;
+          `);
+        } else {
+          const insSlotReq = new mssql.Request(transaction);
+          const newSlotId = `slot_${cabinetId}_${num}_${Math.random().toString(36).substring(2, 5)}`;
+          insSlotReq.input('id', mssql.VarChar(50), newSlotId);
+          insSlotReq.input('cabinet_id', mssql.VarChar(50), cabinetId);
+          insSlotReq.input('zone_id', mssql.VarChar(50), zoneId);
+          insSlotReq.input('slot_number', mssql.Int, num);
+          insSlotReq.input('row_index', mssql.Int, rIdx);
+          insSlotReq.input('col_index', mssql.Int, cIdx);
+          insSlotReq.input('label', mssql.NVarChar(50), defaultSlotLabel);
+          await insSlotReq.query(`
+            INSERT INTO locker_slots (id, cabinet_id, zone_id, slot_number, row_index, col_index, label, status, updated_at)
+            VALUES (@id, @cabinet_id, @zone_id, @slot_number, @row_index, @col_index, @label, 'EMPTY', GETDATE());
+          `);
+        }
+      }
+    } else {
+      const insCabReq = new mssql.Request(transaction);
+      insCabReq.input('id', mssql.VarChar(50), cabinetId);
+      insCabReq.input('zone_id', mssql.VarChar(50), zoneId);
+      insCabReq.input('code', mssql.VarChar(50), code);
+      insCabReq.input('name', mssql.NVarChar(255), name);
+      insCabReq.input('location', mssql.NVarChar(255), location);
+      insCabReq.input('rows_count', mssql.Int, rowsCount);
+      insCabReq.input('cols_count', mssql.Int, colsCount);
+      insCabReq.input('description', mssql.NVarChar(mssql.MAX), description);
+      insCabReq.input('sort_order', mssql.Int, sortOrder);
+      await insCabReq.query(`
+        INSERT INTO locker_cabinets (id, zone_id, code, name, location, rows_count, cols_count, description, sort_order, created_at, updated_at)
+        VALUES (@id, @zone_id, @code, @name, @location, @rows_count, @cols_count, @description, @sort_order, GETDATE(), GETDATE());
+      `);
+
+      for (let num = 1; num <= newTotalSlots; num++) {
+        const rIdx = Math.floor((num - 1) / colsCount) + 1;
+        const cIdx = ((num - 1) % colsCount) + 1;
+        const slotLabel = `${code}-${String(num).padStart(2, '0')}`;
+        const slotId = `slot_${cabinetId}_${num}_${Math.random().toString(36).substring(2, 5)}`;
+
+        const insSlotReq = new mssql.Request(transaction);
+        insSlotReq.input('id', mssql.VarChar(50), slotId);
+        insSlotReq.input('cabinet_id', mssql.VarChar(50), cabinetId);
+        insSlotReq.input('zone_id', mssql.VarChar(50), zoneId);
+        insSlotReq.input('slot_number', mssql.Int, num);
+        insSlotReq.input('row_index', mssql.Int, rIdx);
+        insSlotReq.input('col_index', mssql.Int, cIdx);
+        insSlotReq.input('label', mssql.NVarChar(50), slotLabel);
+        await insSlotReq.query(`
+          INSERT INTO locker_slots (id, cabinet_id, zone_id, slot_number, row_index, col_index, label, status, updated_at)
+          VALUES (@id, @cabinet_id, @zone_id, @slot_number, @row_index, @col_index, @label, 'EMPTY', GETDATE());
+        `);
+      }
+    }
+
+    const savedCabReq = new mssql.Request(transaction);
+    savedCabReq.input('id', mssql.VarChar(50), cabinetId);
+    const savedCabRes = await savedCabReq.query('SELECT * FROM locker_cabinets WHERE id = @id');
+
+    const savedSlotsReq = new mssql.Request(transaction);
+    savedSlotsReq.input('cabinet_id', mssql.VarChar(50), cabinetId);
+    const savedSlotsRes = await savedSlotsReq.query(
+      'SELECT * FROM locker_slots WHERE cabinet_id = @cabinet_id ORDER BY slot_number ASC'
+    );
+
+    await transaction.commit();
+    await pool.close();
+
+    res.json({
+      success: true,
+      cabinet: savedCabRes.recordset?.[0] ? mapLockerCabinet(savedCabRes.recordset[0]) : cabinet,
+      slots: (savedSlotsRes.recordset || []).map(mapLockerSlot),
+    });
+  } catch (err: any) {
+    if (transaction) { try { await transaction.rollback(); } catch (_) { } }
+    if (pool) { try { await pool.close(); } catch (_) { } }
+    logMssqlRouteError('SQL Server Save Cabinet Error', err, req.body?.config);
+    res.status(400).json({
+      success: false,
+      message: getFriendlyMssqlErrorMessage(err, 'Không thể lưu cấu hình tủ đồ', req.body?.config),
+    });
+  }
+});
+
+// Delete Locker Cabinet (only if no occupied slots)
+app.post('/api/mssql/lockers/delete-cabinet', async (req, res) => {
+  let pool;
+  let transaction: mssql.Transaction | undefined;
+  try {
+    const { config, id } = req.body || {};
+    const cabinetId = String(id || '').trim();
+    if (!cabinetId) {
+      return res.status(400).json({ success: false, message: 'Thiếu mã tủ cần xóa' });
+    }
+
+    pool = await getMSSQLPool(config, true);
+    await ensureLockerTables(pool);
+
+    transaction = new mssql.Transaction(pool);
+    await transaction.begin();
+
+    const checkReq = new mssql.Request(transaction);
+    checkReq.input('cabinet_id', mssql.VarChar(50), cabinetId);
+    const checkRes = await checkReq.query(
+      "SELECT COUNT(*) as cnt FROM locker_slots WHERE cabinet_id = @cabinet_id AND status = 'OCCUPIED'"
+    );
+    const occupiedCount = Number(checkRes.recordset?.[0]?.cnt || 0);
+    if (occupiedCount > 0) {
+      await transaction.rollback();
+      await pool.close();
+      return res.status(400).json({
+        success: false,
+        message: `Không thể xóa tủ vì vẫn còn ${occupiedCount} ô đang có người sử dụng. Vui lòng trả hết ô tủ trước khi xóa.`,
+      });
+    }
+
+    const delSlotsReq = new mssql.Request(transaction);
+    delSlotsReq.input('cabinet_id', mssql.VarChar(50), cabinetId);
+    await delSlotsReq.query('DELETE FROM locker_slots WHERE cabinet_id = @cabinet_id');
+
+    const delCabReq = new mssql.Request(transaction);
+    delCabReq.input('id', mssql.VarChar(50), cabinetId);
+    await delCabReq.query('DELETE FROM locker_cabinets WHERE id = @id');
+
+    await transaction.commit();
+    await pool.close();
+    res.json({ success: true });
+  } catch (err: any) {
+    if (transaction) { try { await transaction.rollback(); } catch (_) { } }
+    if (pool) { try { await pool.close(); } catch (_) { } }
+    res.status(400).json({ success: false, message: err.message });
+  }
+});
+
+// Save Slot Assignment / Release / Maintenance & Record History
+app.post('/api/mssql/lockers/save-slot', async (req, res) => {
+  let pool;
+  let transaction: mssql.Transaction | undefined;
+  try {
+    const { config, slot, changedBy } = req.body || {};
+    const slotId = String(slot?.id || '').trim();
+    const nextStatusRaw = String(slot?.status || 'EMPTY').trim().toUpperCase();
+    const nextStatus =
+      nextStatusRaw === 'OCCUPIED' || nextStatusRaw === 'MAINTENANCE' ? nextStatusRaw : 'EMPTY';
+
+    if (!slotId) {
+      return res.status(400).json({ success: false, message: 'Thiếu mã ô tủ' });
+    }
+
+    const employeeName = nextStatus === 'OCCUPIED' ? String(slot?.employeeName || '').trim() : '';
+    const employeeCode = nextStatus === 'OCCUPIED' ? String(slot?.employeeCode || '').trim() : '';
+    const department = nextStatus === 'OCCUPIED' ? String(slot?.department || '').trim() : '';
+    const note = String(slot?.note || '').trim();
+    const requestedLabel = slot?.label !== undefined ? String(slot.label).trim() : undefined;
+
+    if (requestedLabel !== undefined && !requestedLabel) {
+      return res.status(400).json({
+        success: false,
+        message: 'Tên ô tủ không được để trống.',
+      });
+    }
+
+    if (nextStatus === 'OCCUPIED') {
+      if (!employeeName) {
+        return res.status(400).json({
+          success: false,
+          message: 'Vui lòng nhập Họ tên nhân viên khi cấp phát ô tủ.',
+        });
+      }
+    }
+
+    pool = await getMSSQLPool(config, true);
+    await ensureLockerTables(pool);
+
+    transaction = new mssql.Transaction(pool);
+    await transaction.begin();
+
+    const currentReq = new mssql.Request(transaction);
+    currentReq.input('id', mssql.VarChar(50), slotId);
+    const currentRes = await currentReq.query(`
+      SELECT
+        s.*,
+        c.name AS cabinet_name,
+        z.name AS zone_name
+      FROM locker_slots s
+      LEFT JOIN locker_cabinets c ON s.cabinet_id = c.id
+      LEFT JOIN locker_zones z ON s.zone_id = z.id
+      WHERE s.id = @id
+    `);
+
+    if (!currentRes.recordset || currentRes.recordset.length === 0) {
+      await transaction.rollback();
+      await pool.close();
+      return res.status(404).json({ success: false, message: 'Không tìm thấy ô tủ cần cập nhật' });
+    }
+
+    const prev = currentRes.recordset[0];
+    const prevLabel = String(prev.label || '').trim();
+    const nextLabel = requestedLabel !== undefined ? requestedLabel : prevLabel;
+    const prevStatus = String(prev.status || 'EMPTY').trim().toUpperCase();
+    const prevName = String(prev.employee_name || '').trim();
+    const prevCode = String(prev.employee_code || '').trim();
+    const prevDept = String(prev.department || '').trim();
+    const prevNote = String(prev.note || '').trim();
+
+    // Prevent duplicate slot label inside the same cabinet
+    if (nextLabel.toLowerCase() !== prevLabel.toLowerCase()) {
+      const dupLabelReq = new mssql.Request(transaction);
+      dupLabelReq.input('id', mssql.VarChar(50), slotId);
+      dupLabelReq.input('cabinet_id', mssql.VarChar(50), String(prev.cabinet_id || '').trim());
+      dupLabelReq.input('label', mssql.NVarChar(50), nextLabel);
+      const dupLabelRes = await dupLabelReq.query(`
+        SELECT TOP 1 id FROM locker_slots
+        WHERE id <> @id
+          AND cabinet_id = @cabinet_id
+          AND LOWER(LTRIM(RTRIM(label))) = LOWER(LTRIM(RTRIM(@label)))
+      `);
+      if (dupLabelRes.recordset && dupLabelRes.recordset.length > 0) {
+        await transaction.rollback();
+        await pool.close();
+        return res.status(400).json({
+          success: false,
+          message: `Tên ô "${nextLabel}" đã tồn tại trong tủ này. Vui lòng chọn tên khác.`,
+        });
+      }
+    }
+
+    let actionType = 'UPDATE';
+    if (nextStatus === 'MAINTENANCE') {
+      actionType = 'MAINTENANCE';
+    } else if (prevStatus === 'MAINTENANCE' && nextStatus === 'EMPTY') {
+      actionType = 'RESTORE';
+    } else if (nextStatus === 'EMPTY' && prevStatus === 'OCCUPIED') {
+      actionType = 'RELEASE';
+    } else if (nextStatus === 'EMPTY') {
+      actionType = 'UPDATE';
+    } else if (prevStatus !== 'OCCUPIED' && nextStatus === 'OCCUPIED') {
+      actionType = 'ASSIGN';
+    } else {
+      actionType = 'UPDATE';
+    }
+
+    const updReq = new mssql.Request(transaction);
+    updReq.input('id', mssql.VarChar(50), slotId);
+    updReq.input('label', mssql.NVarChar(50), nextLabel);
+    updReq.input('status', mssql.VarChar(20), nextStatus);
+    updReq.input('employee_name', mssql.NVarChar(255), employeeName);
+    updReq.input('employee_code', mssql.VarChar(50), employeeCode);
+    updReq.input('department', mssql.NVarChar(255), department);
+    updReq.input('note', mssql.NVarChar(mssql.MAX), note);
+
+    if (nextStatus === 'OCCUPIED') {
+      if (prevStatus === 'OCCUPIED' && prev.assigned_at) {
+        await updReq.query(`
+          UPDATE locker_slots SET
+            label = @label,
+            status = @status,
+            employee_name = @employee_name,
+            employee_code = @employee_code,
+            department = @department,
+            note = @note,
+            updated_at = GETDATE()
+          WHERE id = @id;
+        `);
+      } else {
+        await updReq.query(`
+          UPDATE locker_slots SET
+            label = @label,
+            status = @status,
+            employee_name = @employee_name,
+            employee_code = @employee_code,
+            department = @department,
+            note = @note,
+            assigned_at = GETDATE(),
+            updated_at = GETDATE()
+          WHERE id = @id;
+        `);
+      }
+    } else {
+      await updReq.query(`
+        UPDATE locker_slots SET
+          label = @label,
+          status = @status,
+          employee_name = N'',
+          employee_code = '',
+          department = N'',
+          note = @note,
+          assigned_at = NULL,
+          updated_at = GETDATE()
+        WHERE id = @id;
+      `);
+    }
+
+    const labelChanged = prevLabel !== nextLabel;
+    const hasMeaningfulChange =
+      labelChanged ||
+      prevStatus !== nextStatus ||
+      prevName !== employeeName ||
+      prevCode.toLowerCase() !== employeeCode.toLowerCase() ||
+      prevDept !== department ||
+      prevNote !== note;
+
+    const historyNote = labelChanged
+      ? [note, `Đổi tên ô: ${prevLabel} → ${nextLabel}`].filter(Boolean).join(' | ')
+      : note;
+
+    let historyEntry = null;
+    if (hasMeaningfulChange) {
+      const historyId = `lh_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+      const histReq = new mssql.Request(transaction);
+      histReq.input('id', mssql.VarChar(50), historyId);
+      histReq.input('zone_id', mssql.VarChar(50), String(prev.zone_id || '').trim());
+      histReq.input('zone_name', mssql.NVarChar(255), String(prev.zone_name || ''));
+      histReq.input('cabinet_id', mssql.VarChar(50), String(prev.cabinet_id || '').trim());
+      histReq.input('cabinet_name', mssql.NVarChar(255), String(prev.cabinet_name || ''));
+      histReq.input('slot_id', mssql.VarChar(50), slotId);
+      histReq.input('slot_label', mssql.NVarChar(50), nextLabel);
+      histReq.input('action_type', mssql.VarChar(30), actionType);
+      histReq.input('previous_employee_name', mssql.NVarChar(255), prevName);
+      histReq.input('previous_employee_code', mssql.VarChar(50), prevCode);
+      histReq.input('previous_department', mssql.NVarChar(255), prevDept);
+      histReq.input('new_employee_name', mssql.NVarChar(255), employeeName);
+      histReq.input('new_employee_code', mssql.VarChar(50), employeeCode);
+      histReq.input('new_department', mssql.NVarChar(255), department);
+      histReq.input('changed_by', mssql.NVarChar(255), String(changedBy || 'Admin').trim());
+      histReq.input('note', mssql.NVarChar(mssql.MAX), historyNote);
+
+      await histReq.query(`
+        INSERT INTO locker_history (
+          id, zone_id, zone_name, cabinet_id, cabinet_name, slot_id, slot_label,
+          action_type, previous_employee_name, previous_employee_code, previous_department,
+          new_employee_name, new_employee_code, new_department, changed_by, note, created_at
+        ) VALUES (
+          @id, @zone_id, @zone_name, @cabinet_id, @cabinet_name, @slot_id, @slot_label,
+          @action_type, @previous_employee_name, @previous_employee_code, @previous_department,
+          @new_employee_name, @new_employee_code, @new_department, @changed_by, @note, GETDATE()
+        );
+      `);
+
+      const readHistReq = new mssql.Request(transaction);
+      readHistReq.input('id', mssql.VarChar(50), historyId);
+      const readHistRes = await readHistReq.query('SELECT * FROM locker_history WHERE id = @id');
+      if (readHistRes.recordset?.[0]) {
+        historyEntry = mapLockerHistory(readHistRes.recordset[0]);
+      }
+    }
+
+    const updatedSlotReq = new mssql.Request(transaction);
+    updatedSlotReq.input('id', mssql.VarChar(50), slotId);
+    const updatedSlotRes = await updatedSlotReq.query('SELECT * FROM locker_slots WHERE id = @id');
+
+    await transaction.commit();
+    await pool.close();
+
+    res.json({
+      success: true,
+      slot: updatedSlotRes.recordset?.[0] ? mapLockerSlot(updatedSlotRes.recordset[0]) : slot,
+      historyEntry,
+    });
+  } catch (err: any) {
+    if (transaction) { try { await transaction.rollback(); } catch (_) { } }
+    if (pool) { try { await pool.close(); } catch (_) { } }
+    logMssqlRouteError('SQL Server Save Slot Error', err, req.body?.config);
+    res.status(400).json({
+      success: false,
+      message: getFriendlyMssqlErrorMessage(err, 'Không thể cập nhật ô tủ', req.body?.config),
+    });
   }
 });
 

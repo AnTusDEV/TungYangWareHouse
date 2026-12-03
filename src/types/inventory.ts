@@ -85,12 +85,73 @@ export interface InventoryLog {
   note?: string;
 }
 
+export type LockerSlotStatus = 'EMPTY' | 'OCCUPIED' | 'MAINTENANCE';
+
+export type LockerActionType = 'ASSIGN' | 'UPDATE' | 'RELEASE' | 'MAINTENANCE' | 'RESTORE';
+
+export interface LockerZone {
+  id: string;
+  code: string;
+  name: string;
+  description?: string;
+  sortOrder: number;
+}
+
+export interface LockerCabinet {
+  id: string;
+  zoneId: string;
+  code: string;
+  name: string;
+  rowsCount: number;
+  colsCount: number;
+  description?: string;
+  sortOrder: number;
+}
+
+export interface LockerSlot {
+  id: string;
+  cabinetId: string;
+  zoneId: string;
+  slotNumber: number;
+  rowIndex: number;
+  colIndex: number;
+  label: string;
+  status: LockerSlotStatus;
+  employeeName?: string;
+  employeeCode?: string;
+  department?: string;
+  note?: string;
+  assignedAt?: string;
+  updatedAt?: string;
+}
+
+export interface LockerHistoryEntry {
+  id: string;
+  zoneId: string;
+  zoneName: string;
+  cabinetId: string;
+  cabinetName: string;
+  slotId: string;
+  slotLabel: string;
+  actionType: LockerActionType;
+  previousEmployeeName?: string;
+  previousEmployeeCode?: string;
+  previousDepartment?: string;
+  newEmployeeName?: string;
+  newEmployeeCode?: string;
+  newDepartment?: string;
+  changedBy: string;
+  note?: string;
+  createdAt: string;
+}
+
 export type TabType =
   | 'dashboard'
   | 'warehouses'
   | 'items'
   | 'stock-in'
   | 'stock-out'
+  | 'lockers'
   | 'statistics'
   | 'reports'
   | 'categories'

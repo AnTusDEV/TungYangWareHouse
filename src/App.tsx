@@ -15,6 +15,7 @@ import { CategoryUnitManager } from './components/categories/CategoryUnitManager
 import { SettingsView } from './components/settings/SettingsView';
 import { AccountManager } from './components/auth/AccountManager';
 import { LoginView } from './components/auth/LoginView';
+import { LockerManager } from './components/lockers/LockerManager';
 
 export default function App() {
   const { activeTab, setActiveTab, theme, fetchFromSQLServer } = useInventoryStore();
@@ -54,6 +55,8 @@ export default function App() {
         return <StockInManager />;
       case 'stock-out':
         return <StockOutManager />;
+      case 'lockers':
+        return <LockerManager />;
       case 'statistics':
         return <StatisticsView />;
       case 'reports':
