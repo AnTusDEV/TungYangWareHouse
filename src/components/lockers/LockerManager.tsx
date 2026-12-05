@@ -654,10 +654,11 @@ export function LockerManager() {
       {/* Inline Feedback Banner */}
       {alertInfo && (
         <div
-          className={`flex items-center justify-between gap-3 px-4 py-3 rounded-xl border text-xs font-medium ${alertInfo.type === 'success'
+          className={`flex items-center justify-between gap-3 px-4 py-3 rounded-xl border text-xs font-medium ${
+            alertInfo.type === 'success'
               ? 'bg-emerald-50 dark:bg-emerald-500/10 border-emerald-200 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
               : 'bg-rose-50 dark:bg-rose-500/10 border-rose-200 dark:border-rose-500/30 text-rose-700 dark:text-rose-300'
-            }`}
+          }`}
         >
           <div className="flex items-center gap-2.5">
             {alertInfo.type === 'success' ? (
@@ -726,10 +727,11 @@ export function LockerManager() {
             <button
               type="button"
               onClick={() => setSubView('grid')}
-              className={`flex items-center gap-2 px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 ${subView === 'grid'
+              className={`flex items-center gap-2 px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                subView === 'grid'
                   ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-white shadow-sm'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                }`}
+              }`}
             >
               <LayoutGrid className="h-3.5 w-3.5" />
               <span>Sơ đồ tủ đồ</span>
@@ -737,10 +739,11 @@ export function LockerManager() {
             <button
               type="button"
               onClick={() => setSubView('history')}
-              className={`flex items-center gap-2 px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 ${subView === 'history'
+              className={`flex items-center gap-2 px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                subView === 'history'
                   ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-white shadow-sm'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                }`}
+              }`}
             >
               <History className="h-3.5 w-3.5" />
               <span>Lịch sử thay đổi</span>
@@ -760,10 +763,11 @@ export function LockerManager() {
                     key={zone.id}
                     type="button"
                     onClick={() => setSelectedZoneId(zone.id)}
-                    className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 ${isActive
+                    className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                      isActive
                         ? 'bg-amber-500 text-slate-950 shadow-sm'
                         : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-                      }`}
+                    }`}
                   >
                     <span>{zone.name}</span>
                     <span className="font-mono tabular-nums text-[11px] opacity-80">
@@ -775,10 +779,11 @@ export function LockerManager() {
               <button
                 type="button"
                 onClick={() => setSelectedZoneId('ALL')}
-                className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 ${selectedZoneId === 'ALL'
+                className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                  selectedZoneId === 'ALL'
                     ? 'bg-amber-500 text-slate-950 shadow-sm'
                     : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-                  }`}
+                }`}
               >
                 Tất cả 2 khu
               </button>
@@ -902,10 +907,11 @@ export function LockerManager() {
                   key={opt.id}
                   type="button"
                   onClick={() => setStatusFilter(opt.id)}
-                  className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${statusFilter === opt.id
+                  className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                    statusFilter === opt.id
                       ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-white shadow-sm'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                    }`}
+                  }`}
                 >
                   {opt.label}
                 </button>
@@ -1226,12 +1232,13 @@ export function LockerManager() {
                                           </span>
                                           <span
                                             aria-hidden="true"
-                                            className={`h-3.5 w-1 rounded-full shrink-0 ${isOccupied
+                                            className={`h-3.5 w-1 rounded-full shrink-0 ${
+                                              isOccupied
                                                 ? 'bg-emerald-500'
                                                 : isMaint
                                                   ? 'bg-rose-500'
                                                   : 'bg-yellow-400 dark:bg-yellow-400/80'
-                                              }`}
+                                            }`}
                                           />
                                         </div>
 
@@ -1825,10 +1832,11 @@ export function LockerManager() {
               <button
                 type="button"
                 onClick={() => setSlotModalTab('setup')}
-                className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md transition-colors ${slotModalTab === 'setup'
+                className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md transition-colors ${
+                  slotModalTab === 'setup'
                     ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-white shadow-sm'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                  }`}
+                }`}
               >
                 <User className="h-3.5 w-3.5" />
                 <span>Thiết lập ô tủ</span>
@@ -1836,10 +1844,11 @@ export function LockerManager() {
               <button
                 type="button"
                 onClick={() => setSlotModalTab('history')}
-                className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md transition-colors ${slotModalTab === 'history'
+                className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md transition-colors ${
+                  slotModalTab === 'history'
                     ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-white shadow-sm'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                  }`}
+                }`}
               >
                 <History className="h-3.5 w-3.5" />
                 <span>Lịch sử ô này ({selectedSlotHistory.length})</span>
@@ -1876,10 +1885,11 @@ export function LockerManager() {
                       setSlotActionMode('OCCUPIED');
                       setSlotError(null);
                     }}
-                    className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-md text-xs font-semibold transition-colors ${slotActionMode === 'OCCUPIED'
+                    className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-md text-xs font-semibold transition-colors ${
+                      slotActionMode === 'OCCUPIED'
                         ? 'bg-white dark:bg-slate-950 text-emerald-700 dark:text-emerald-400 shadow-sm'
                         : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                      }`}
+                    }`}
                   >
                     <UserCheck className="h-3.5 w-3.5 shrink-0" />
                     <span className="truncate">Người sử dụng</span>
@@ -1890,10 +1900,11 @@ export function LockerManager() {
                       setSlotActionMode('EMPTY');
                       setSlotError(null);
                     }}
-                    className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-md text-xs font-semibold transition-colors ${slotActionMode === 'EMPTY'
+                    className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-md text-xs font-semibold transition-colors ${
+                      slotActionMode === 'EMPTY'
                         ? 'bg-white dark:bg-slate-950 text-yellow-700 dark:text-yellow-400 shadow-sm'
                         : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                      }`}
+                    }`}
                   >
                     <UserMinus className="h-3.5 w-3.5 shrink-0" />
                     <span className="truncate">Ô trống</span>
@@ -1904,10 +1915,11 @@ export function LockerManager() {
                       setSlotActionMode('MAINTENANCE');
                       setSlotError(null);
                     }}
-                    className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-md text-xs font-semibold transition-colors ${slotActionMode === 'MAINTENANCE'
+                    className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-md text-xs font-semibold transition-colors ${
+                      slotActionMode === 'MAINTENANCE'
                         ? 'bg-white dark:bg-slate-950 text-rose-700 dark:text-rose-400 shadow-sm'
                         : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                      }`}
+                    }`}
                   >
                     <Wrench className="h-3.5 w-3.5 shrink-0" />
                     <span className="truncate">Bảo trì khóa</span>

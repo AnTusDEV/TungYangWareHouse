@@ -20,7 +20,7 @@ import {
 } from 'lucide-react';
 import { useInventoryStore } from '../../store/useInventoryStore';
 import { downloadImportTemplate } from '../../lib/excel';
-import { SQLServerConfig } from '../../lib/sqlServerSync';
+import { SQLServerConfig, DEFAULT_SQLSERVER_CONFIG, DB_PRESETS } from '../../lib/sqlServerSync';
 
 export function SettingsView() {
   const {
@@ -234,9 +234,50 @@ export function SettingsView() {
                 </span>
               </div>
               <p className="text-xs text-slate-500 mt-0.5">
-                Điền tham số máy chủ Microsoft SQL Server (SERVER_LAN) để lưu trữ và đồng bộ dữ liệu
+                Điền tham số máy chủ Microsoft SQL Server ({DEFAULT_SQLSERVER_CONFIG.host}) để lưu trữ và đồng bộ dữ liệu
               </p>
             </div>
+          </div>
+        </div>
+
+        {/* Quick 2-DB Switcher from dbConfig.ts */}
+        <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/70 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
+            <Database className="h-4 w-4 text-cyan-500 shrink-0" />
+            <span>Chọn nhanh giữa 2 DB (khai báo tập trung trong <code className="font-mono text-cyan-600 dark:text-cyan-400">dbConfig.ts</code>):</span>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {(Object.values(DB_PRESETS)).map((preset) => {
+              const isSelected =
+                formConfig.host === preset.host &&
+                Number(formConfig.port) === preset.port &&
+                formConfig.database === preset.database;
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => {
+                    setFormConfig({
+                      host: preset.host,
+                      port: preset.port,
+                      user: preset.user,
+                      password: preset.password,
+                      database: preset.database,
+                      encrypt: preset.encrypt,
+                      isCustom: true,
+                    });
+                    setTestResult(null);
+                  }}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all ${
+                    isSelected
+                      ? 'bg-cyan-600 text-white border-cyan-600 shadow-sm'
+                      : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-cyan-500'
+                  }`}
+                >
+                  {preset.label} ({preset.database})
+                </button>
+              );
+            })}
           </div>
         </div>
 
@@ -270,7 +311,7 @@ export function SettingsView() {
               type="text"
               value={formConfig.host}
               onChange={(e) => setFormConfig({ ...formConfig, host: e.target.value })}
-              placeholder="SERVER_LAN"
+              placeholder={DEFAULT_SQLSERVER_CONFIG.host}
               className="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-cyan-500"
             />
           </div>
@@ -282,8 +323,8 @@ export function SettingsView() {
             <input
               type="number"
               value={formConfig.port}
-              onChange={(e) => setFormConfig({ ...formConfig, port: Number(e.target.value) || 1433 })}
-              placeholder="1433"
+              onChange={(e) => setFormConfig({ ...formConfig, port: Number(e.target.value) || DEFAULT_SQLSERVER_CONFIG.port })}
+              placeholder={String(DEFAULT_SQLSERVER_CONFIG.port)}
               className="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-cyan-500"
             />
           </div>
@@ -296,7 +337,7 @@ export function SettingsView() {
               type="text"
               value={formConfig.user}
               onChange={(e) => setFormConfig({ ...formConfig, user: e.target.value })}
-              placeholder="antu"
+              placeholder={DEFAULT_SQLSERVER_CONFIG.user}
               className="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-cyan-500"
             />
           </div>
@@ -333,7 +374,7 @@ export function SettingsView() {
               type="text"
               value={formConfig.database}
               onChange={(e) => setFormConfig({ ...formConfig, database: e.target.value })}
-              placeholder="inventory_db_test"
+              placeholder={DEFAULT_SQLSERVER_CONFIG.database}
               className="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-cyan-500"
             />
           </div>

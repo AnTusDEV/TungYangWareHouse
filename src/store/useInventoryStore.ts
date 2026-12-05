@@ -31,6 +31,7 @@ import {
   saveUnitToSQLServer,
   deleteUnitFromSQLServer,
   saveVoucherToSQLServer,
+  updateVoucherNoteOnSQLServer,
   deleteVoucherFromSQLServer,
   repairVoucherItemsInSQLServer,
   importItemsBatchToSQLServer,
@@ -134,6 +135,11 @@ interface InventoryState {
     note?: string;
     items: { itemId: string; quantity: number }[];
   }) => Promise<{ success: boolean; message: string; voucher?: StockVoucher }>;
+
+  updateStockOutNote: (
+    id: string,
+    note: string
+  ) => Promise<{ success: boolean; message: string; voucher?: StockVoucher }>;
 
   deleteVoucher: (id: string) => void;
 
@@ -1434,6 +1440,58 @@ export const useInventoryStore = create<InventoryState>()(
         });
 
         return { success: true, message: `Lưu phiếu xuất kho thành công: ${voucherCode}`, voucher: newVoucher };
+      },
+
+      updateStockOutNote: async (id, note) => {
+        const state = get();
+        const existingVoucher = state.vouchers.find((v) => v.id === id);
+        if (!existingVoucher) {
+          return { success: false, message: 'Không tìm thấy phiếu xuất kho' };
+        }
+        if (existingVoucher.type !== 'OUT') {
+          return { success: false, message: 'Phiếu này không phải là phiếu xuất kho' };
+        }
+
+        const trimmedNote = note.trim();
+        const dbRes = await updateVoucherNoteOnSQLServer(
+          get().sqlServerConfig,
+          existingVoucher.id,
+          existingVoucher.code,
+          trimmedNote
+        );
+
+        if (!dbRes.success) {
+          set({
+            isSQLServerConnected: false,
+            sqlServerError: dbRes.message || 'Không thể cập nhật ghi chú lên SQL Server',
+          });
+          return {
+            success: false,
+            message: `Không thể cập nhật ghi chú vào SQL Server: ${dbRes.message || 'Lỗi kết nối cơ sở dữ liệu'}`,
+          };
+        }
+
+        const updatedVoucher: StockVoucher = {
+          ...existingVoucher,
+          note: trimmedNote,
+        };
+
+        set({
+          vouchers: state.vouchers.map((v) => (v.id === id ? updatedVoucher : v)),
+          logs: state.logs.map((l) =>
+            l.voucherId === id || (existingVoucher.code && l.voucherCode === existingVoucher.code)
+              ? { ...l, note: trimmedNote || 'Xuất kho' }
+              : l
+          ),
+          isSQLServerConnected: true,
+          sqlServerError: null,
+        });
+
+        return {
+          success: true,
+          message: `Đã cập nhật ghi chú cho phiếu ${existingVoucher.code}`,
+          voucher: updatedVoucher,
+        };
       },
 
       deleteVoucher: (id) => {

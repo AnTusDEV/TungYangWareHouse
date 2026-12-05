@@ -5,6 +5,7 @@ import fs from 'fs';
 import bcrypt from 'bcryptjs';
 import mssql from 'mssql';
 import { createServer as createViteServer } from 'vite';
+import { DEFAULT_DB_CONFIG } from './dbConfig';
 
 const app = express();
 const PORT = process.env.PORT ? Number(process.env.PORT) : 3000;
@@ -87,26 +88,17 @@ function extractMssqlConfig(req: express.Request): any {
 }
 
 async function getDbClient(config?: any): Promise<mssql.ConnectionPool> {
-  const useCustom = Boolean(config?.isCustom && config?.host);
-  const effectiveConfig = useCustom
-    ? config
-    : process.env.MSSQL_HOST
-      ? {}
-      : (config || {});
+  const { host, port, database } = resolveMssqlConnectionParams(config);
 
-  const targetHost = effectiveConfig?.host || process.env.MSSQL_HOST || 'SERVER_LAN';
-  const targetPort = Number(effectiveConfig?.port || process.env.MSSQL_PORT || 1433);
-  const targetDb = effectiveConfig?.database || process.env.MSSQL_DATABASE || 'inventory_db_test';
-
-  if (!targetHost) {
+  if (!host) {
     throw new DbConnectionError('Chưa cấu hình máy chủ cơ sở dữ liệu SQL Server.');
   }
 
   try {
-    return await getMSSQLPool(effectiveConfig, true);
+    return await getMSSQLPool(config, true);
   } catch (err: any) {
     throw new DbConnectionError(
-      `Không thể kết nối tới cơ sở dữ liệu SQL Server (${targetHost}:${targetPort}/${targetDb}): ${err?.message || 'Lỗi kết nối'}`
+      `Không thể kết nối tới cơ sở dữ liệu SQL Server (${host}:${port}/${database}): ${err?.message || 'Lỗi kết nối'}`
     );
   }
 }
@@ -667,7 +659,7 @@ function sanitizeIdentifier(name: string): string {
 // SQL SERVER (MSSQL) ENDPOINTS
 // ==========================================
 
-async function getMSSQLPool(config: any, includeDatabase = true) {
+function resolveMssqlConnectionParams(config?: any) {
   const useCustom = Boolean(config?.isCustom && config?.host);
   const effectiveConfig = useCustom
     ? config
@@ -675,12 +667,26 @@ async function getMSSQLPool(config: any, includeDatabase = true) {
       ? {}
       : (config || {});
 
-  const host = effectiveConfig?.host || process.env.MSSQL_HOST || 'SERVER_LAN';
-  const port = Number(effectiveConfig?.port || process.env.MSSQL_PORT || 1433);
-  const user = effectiveConfig?.user || process.env.MSSQL_USER || 'antu';
-  const password = effectiveConfig?.password !== undefined ? effectiveConfig.password : (process.env.MSSQL_PASSWORD || '');
-  const database = effectiveConfig?.database || process.env.MSSQL_DATABASE || 'inventory_db_test';
-  const encrypt = effectiveConfig?.encrypt === true;
+  const host = effectiveConfig?.host || process.env.MSSQL_HOST || DEFAULT_DB_CONFIG.host;
+  const port = Number(effectiveConfig?.port || process.env.MSSQL_PORT || DEFAULT_DB_CONFIG.port);
+  const user = effectiveConfig?.user || process.env.MSSQL_USER || DEFAULT_DB_CONFIG.user;
+  const password =
+    effectiveConfig?.password !== undefined && effectiveConfig?.password !== ''
+      ? effectiveConfig.password
+      : process.env.MSSQL_PASSWORD !== undefined && process.env.MSSQL_PASSWORD !== ''
+        ? process.env.MSSQL_PASSWORD
+        : DEFAULT_DB_CONFIG.password;
+  const database = effectiveConfig?.database || process.env.MSSQL_DATABASE || DEFAULT_DB_CONFIG.database;
+  const encrypt =
+    effectiveConfig?.encrypt !== undefined
+      ? Boolean(effectiveConfig.encrypt)
+      : DEFAULT_DB_CONFIG.encrypt;
+
+  return { host, port, user, password, database, encrypt };
+}
+
+async function getMSSQLPool(config: any, includeDatabase = true) {
+  const { host, port, user, password, database, encrypt } = resolveMssqlConnectionParams(config);
 
   const mssqlConfig: mssql.config = {
     server: host,
@@ -717,8 +723,7 @@ function isMssqlConnectionError(err: any): boolean {
 }
 
 function getFriendlyMssqlErrorMessage(err: any, fallback: string, config?: any): string {
-  const host = config?.host || process.env.MSSQL_HOST || 'SERVER_LAN';
-  const port = Number(config?.port || process.env.MSSQL_PORT || 1433);
+  const { host, port } = resolveMssqlConnectionParams(config);
   const code = String(err?.code || err?.originalError?.code || '').toUpperCase();
   const msg = String(err?.message || '');
 
@@ -747,10 +752,11 @@ app.post('/api/mssql/test', async (req, res) => {
   let pool;
   try {
     const config = { ...(req.body || {}), isCustom: true };
+    const resolved = resolveMssqlConnectionParams(config);
     pool = await getMSSQLPool(config, false);
     await pool.request().query('SELECT 1');
 
-    const dbName = sanitizeIdentifier(config?.database || 'inventory_db_test');
+    const dbName = sanitizeIdentifier(resolved.database);
     if (dbName) {
       await pool.request().query(`
         IF NOT EXISTS (SELECT * FROM sys.databases WHERE name = N'${dbName}')
@@ -767,7 +773,7 @@ app.post('/api/mssql/test', async (req, res) => {
 
     res.json({
       success: true,
-      message: `Kết nối thành công tới SQL Server (${config.host || 'SERVER_LAN'}:${config.port || 1433}) - CSDL: ${config.database || 'inventory_db_test'}`,
+      message: `Kết nối thành công tới SQL Server (${resolved.host}:${resolved.port}) - CSDL: ${resolved.database}`,
     });
   } catch (err: any) {
     if (pool) {
@@ -787,7 +793,8 @@ app.post('/api/mssql/init-tables', async (req, res) => {
   let pool;
   try {
     const config = { ...(req.body || {}), isCustom: true };
-    const dbName = sanitizeIdentifier(config?.database || 'inventory_db_test');
+    const resolved = resolveMssqlConnectionParams(config);
+    const dbName = sanitizeIdentifier(resolved.database);
     pool = await getMSSQLPool(config, false);
 
     await pool.request().query(`
@@ -1853,6 +1860,68 @@ app.post('/api/mssql/save-voucher', async (req, res) => {
     if (pool) { try { await pool.close(); } catch (_) { } }
     console.error('SQL Server Save Voucher Error:', err);
     res.status(400).json({ success: false, message: err.message });
+  }
+});
+
+// Update Voucher Note only (MSSQL)
+app.post('/api/mssql/update-voucher-note', async (req, res) => {
+  let pool;
+  let transaction: mssql.Transaction | undefined;
+  try {
+    const { config, id, code, note } = req.body || {};
+    const voucherId = String(id || '').trim();
+    const voucherCode = String(code || '').trim();
+    const nextNote = String(note ?? '').trim();
+
+    if (!voucherId) {
+      return res.status(400).json({ success: false, message: 'Thiếu ID phiếu để cập nhật ghi chú' });
+    }
+
+    pool = await getMSSQLPool(config, true);
+    await ensureVoucherTables(pool);
+
+    transaction = new mssql.Transaction(pool);
+    await transaction.begin();
+
+    const reqVoucher = new mssql.Request(transaction);
+    reqVoucher.input('id', mssql.VarChar(50), voucherId);
+    reqVoucher.input('code', mssql.VarChar(50), voucherCode);
+    reqVoucher.input('note', mssql.NVarChar(mssql.MAX), nextNote);
+
+    const updateRes = await reqVoucher.query(`
+      UPDATE stock_vouchers
+      SET note = @note
+      WHERE id = @id OR (@code <> '' AND code = @code);
+    `);
+
+    if (!updateRes.rowsAffected || updateRes.rowsAffected[0] === 0) {
+      await transaction.rollback();
+      await pool.close();
+      return res.status(404).json({ success: false, message: 'Không tìm thấy phiếu trong cơ sở dữ liệu' });
+    }
+
+    const reqLog = new mssql.Request(transaction);
+    reqLog.input('voucher_id', mssql.VarChar(50), voucherId);
+    reqLog.input('voucher_code', mssql.VarChar(50), voucherCode);
+    reqLog.input('note', mssql.NVarChar(mssql.MAX), nextNote || 'Xuất kho');
+
+    await reqLog.query(`
+      UPDATE inventory_logs
+      SET note = @note
+      WHERE voucher_id = @voucher_id OR (@voucher_code <> '' AND voucher_code = @voucher_code);
+    `);
+
+    await transaction.commit();
+    await pool.close();
+    res.json({ success: true });
+  } catch (err: any) {
+    if (transaction) { try { await transaction.rollback(); } catch (_) { } }
+    if (pool) { try { await pool.close(); } catch (_) { } }
+    logMssqlRouteError('SQL Server Update Voucher Note Error', err, req.body?.config);
+    res.status(400).json({
+      success: false,
+      message: getFriendlyMssqlErrorMessage(err, 'Không thể cập nhật ghi chú phiếu', req.body?.config),
+    });
   }
 });
 

@@ -1,5 +1,9 @@
 import { Item, Category, Warehouse, Unit, StockVoucher, InventoryLog } from '../types/inventory';
 import { User } from '../types/auth';
+import { DEFAULT_DB_CONFIG, DB_PRESETS, type DatabasePresetKey } from '../../dbConfig';
+
+export { DB_PRESETS };
+export type { DatabasePresetKey };
 
 export interface SQLServerConfig {
   host: string;
@@ -12,12 +16,12 @@ export interface SQLServerConfig {
 }
 
 export const DEFAULT_SQLSERVER_CONFIG: SQLServerConfig = {
-  host: 'SERVER_LAN',
-  port: 1433,
-  user: 'antu',
-  password: 'Ty2025@@',
-  database: 'inventory_db_test',
-  encrypt: false,
+  host: DEFAULT_DB_CONFIG.host,
+  port: DEFAULT_DB_CONFIG.port,
+  user: DEFAULT_DB_CONFIG.user,
+  password: DEFAULT_DB_CONFIG.password,
+  database: DEFAULT_DB_CONFIG.database,
+  encrypt: DEFAULT_DB_CONFIG.encrypt,
 };
 
 const CONFIG_STORAGE_KEY = 'inventory_sqlserver_config';
@@ -414,6 +418,15 @@ export async function saveVoucherToSQLServer(
   updatedItems: Item[]
 ): Promise<SQLServerActionResult> {
   return postToSQLServer('/api/mssql/save-voucher', { config, voucher, logs, updatedItems }, 'sync voucher');
+}
+
+export async function updateVoucherNoteOnSQLServer(
+  config: SQLServerConfig,
+  id: string,
+  code: string,
+  note: string
+): Promise<SQLServerActionResult> {
+  return postToSQLServer('/api/mssql/update-voucher-note', { config, id, code, note }, 'update voucher note');
 }
 
 export async function deleteVoucherFromSQLServer(

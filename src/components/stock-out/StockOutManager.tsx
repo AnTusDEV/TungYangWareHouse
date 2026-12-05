@@ -10,6 +10,8 @@ import {
   CheckCircle,
   AlertCircle,
   Eye,
+  Edit2,
+  X,
   Check,
   AlertTriangle,
   UploadCloud,
@@ -37,6 +39,7 @@ export function StockOutManager() {
     vouchers,
     logs,
     createStockOutVoucher,
+    updateStockOutNote,
     syncLocalVouchersToSQLServer,
   } = useInventoryStore();
 
@@ -46,6 +49,10 @@ export function StockOutManager() {
   const [isSaving, setIsSaving] = useState(false);
   const [isSyncingDetails, setIsSyncingDetails] = useState(false);
   const [viewingVoucher, setViewingVoucher] = useState<StockVoucher | null>(null);
+  const [isEditingNote, setIsEditingNote] = useState(false);
+  const [noteDraft, setNoteDraft] = useState('');
+  const [isSavingNote, setIsSavingNote] = useState(false);
+  const [noteError, setNoteError] = useState<string | null>(null);
   const [alertInfo, setAlertInfo] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   // Form State
@@ -188,6 +195,32 @@ export function StockOutManager() {
     }
   };
 
+  const handleOpenViewVoucher = (voucher: StockVoucher, startEditingNote = false) => {
+    setViewingVoucher(voucher);
+    setNoteDraft(voucher.note || '');
+    setIsEditingNote(startEditingNote);
+    setNoteError(null);
+  };
+
+  const handleSaveNote = async () => {
+    if (!viewingVoucher || isSavingNote) return;
+    setNoteError(null);
+    setIsSavingNote(true);
+    try {
+      const res = await updateStockOutNote(viewingVoucher.id, noteDraft);
+      if (res.success && res.voucher) {
+        setViewingVoucher(res.voucher);
+        setNoteDraft(res.voucher.note || '');
+        setIsEditingNote(false);
+        setAlertInfo({ type: 'success', message: res.message });
+      } else {
+        setNoteError(res.message || 'Không thể cập nhật ghi chú');
+      }
+    } finally {
+      setIsSavingNote(false);
+    }
+  };
+
   // Voucher DataTable Columns
   const columns: Column<StockVoucher>[] = [
     {
@@ -208,7 +241,7 @@ export function StockOutManager() {
     },
     {
       key: 'person',
-      header: 'Người Nhận',
+      header: 'Người Lập Phiếu',
       sortable: true,
       render: (v) => <span className="font-semibold text-slate-900 dark:text-slate-100">{v.person}</span>,
     },
@@ -248,19 +281,33 @@ export function StockOutManager() {
     },
     {
       key: 'actions',
-      header: 'Chi Tiết',
+      header: 'Thao Tác',
       align: 'center',
       render: (v) => (
-        <button
-          onClick={(e) => {
-            e.stopPropagation();
-            setViewingVoucher(v);
-          }}
-          className="p-1.5 rounded-lg text-slate-400 hover:text-cyan-500 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-          title="Xem chi tiết phiếu xuất"
-        >
-          <Eye className="h-4 w-4" />
-        </button>
+        <div className="inline-flex items-center justify-center gap-1">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              handleOpenViewVoucher(v, false);
+            }}
+            className="p-1.5 rounded-lg text-slate-400 hover:text-cyan-500 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            title="Xem chi tiết phiếu xuất"
+          >
+            <Eye className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              handleOpenViewVoucher(v, true);
+            }}
+            className="p-1.5 rounded-lg text-slate-400 hover:text-amber-500 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            title="Sửa ghi chú phiếu xuất"
+          >
+            <Edit2 className="h-4 w-4" />
+          </button>
+        </div>
       ),
     },
   ];
@@ -336,8 +383,8 @@ export function StockOutManager() {
         columns={columns}
         rowKey={(v) => v.id}
         searchKey={(v) => `${v.code} ${v.person} ${v.warehouseName} ${v.note}`}
-        searchPlaceholder="Tìm kiếm số phiếu, người nhận..."
-        onRowClick={(v) => setViewingVoucher(v)}
+        searchPlaceholder="Tìm kiếm số phiếu, người lập phiếu..."
+        onRowClick={(v) => handleOpenViewVoucher(v, false)}
       />
 
       {/* Create Outbound Voucher Modal */}
@@ -514,8 +561,6 @@ export function StockOutManager() {
                   <tr>
                     <th className="p-3 w-12 text-center">STT</th>
                     <th className="p-3">Hàng Hóa Xuất Kho (Có Tìm Kiếm)</th>
-                    <th className="p-3 w-28 text-center">ĐVT</th>
-                    <th className="p-3 w-36 text-right">Tồn Hiện Tại</th>
                     <th className="p-3 w-36 text-right">Số Lượng Xuất</th>
                     <th className="p-3 w-36 text-center">Kiểm Tra Tồn</th>
                     <th className="p-3 w-12 text-center"></th>
@@ -540,12 +585,6 @@ export function StockOutManager() {
                             onChange={(itemId) => handleItemChange(idx, itemId)}
                             ariaLabel={`Mặt hàng xuất dòng ${idx + 1}`}
                           />
-                        </td>
-                        <td className="p-3 text-center font-semibold text-slate-600 dark:text-slate-400">
-                          {item?.unitName || '-'}
-                        </td>
-                        <td className="p-3 text-right font-bold text-slate-800 dark:text-slate-200">
-                          {formatNumber(item?.stockQuantity || 0)} {item?.unitName}
                         </td>
                         <td className="p-3">
                           <input
@@ -594,12 +633,21 @@ export function StockOutManager() {
       {viewingVoucher && (
         <Modal
           isOpen={true}
-          onClose={() => setViewingVoucher(null)}
+          onClose={() => {
+            setViewingVoucher(null);
+            setIsEditingNote(false);
+            setNoteError(null);
+          }}
           title={`Chi Tiết Phiếu Xuất Kho: ${viewingVoucher.code}`}
           maxWidth="lg"
           footer={
             <button
-              onClick={() => setViewingVoucher(null)}
+              type="button"
+              onClick={() => {
+                setViewingVoucher(null);
+                setIsEditingNote(false);
+                setNoteError(null);
+              }}
               className="px-4 py-2 text-xs font-medium rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 transition-colors"
             >
               Đóng
@@ -630,9 +678,70 @@ export function StockOutManager() {
                   <strong className="text-rose-600 dark:text-rose-400">{viewingVoucher.department}</strong>
                 </div>
               )}
-              <div className="col-span-2">
-                <span className="text-slate-400">Ghi chú:</span>{' '}
-                <span>{viewingVoucher.note || 'Không có ghi chú'}</span>
+              <div className="col-span-2 pt-1 border-t border-slate-200/70 dark:border-slate-800">
+                <div className="flex items-start justify-between gap-2">
+                  <span className="text-slate-400 shrink-0 pt-0.5">Ghi chú:</span>
+                  {!isEditingNote ? (
+                    <div className="flex-1 flex items-start justify-between gap-2">
+                      <span className="text-slate-700 dark:text-slate-200 whitespace-pre-wrap break-words">
+                        {viewingVoucher.note || 'Không có ghi chú'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setNoteDraft(viewingVoucher.note || '');
+                          setNoteError(null);
+                          setIsEditingNote(true);
+                        }}
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold text-amber-600 dark:text-amber-400 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/25 shrink-0 transition-colors"
+                      >
+                        <Edit2 className="h-3 w-3" />
+                        <span>Sửa ghi chú</span>
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="flex-1 space-y-2">
+                      <textarea
+                        rows={2}
+                        value={noteDraft}
+                        onChange={(e) => setNoteDraft(e.target.value)}
+                        placeholder="Nhập ghi chú cho phiếu xuất kho..."
+                        autoFocus
+                        className="w-full rounded-lg border border-amber-400 dark:border-amber-500/60 bg-white dark:bg-slate-950 px-2.5 py-1.5 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-amber-500"
+                      />
+                      {noteError && (
+                        <div className="text-[11px] text-rose-500 flex items-center gap-1">
+                          <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                          <span>{noteError}</span>
+                        </div>
+                      )}
+                      <div className="flex items-center justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsEditingNote(false);
+                            setNoteDraft(viewingVoucher.note || '');
+                            setNoteError(null);
+                          }}
+                          disabled={isSavingNote}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 text-[11px] font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50"
+                        >
+                          <X className="h-3 w-3" />
+                          <span>Hủy</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleSaveNote}
+                          disabled={isSavingNote}
+                          className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-[11px] font-semibold shadow-sm disabled:opacity-60"
+                        >
+                          <Check className="h-3 w-3" />
+                          <span>{isSavingNote ? 'Đang lưu...' : 'Lưu ghi chú'}</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
 

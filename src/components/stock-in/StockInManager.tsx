@@ -676,15 +676,12 @@ export function StockInManager() {
                   <tr>
                     <th className="p-3 w-12 text-center">STT</th>
                     <th className="p-3">Hàng Hóa Nhập Kho (Có Tìm Kiếm)</th>
-                    <th className="p-3 w-28 text-center">Đơn Vị</th>
                     <th className="p-3 w-36 text-right">Số Lượng Nhập</th>
                     <th className="p-3 w-12 text-center"></th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                   {lineItems.map((line, idx) => {
-                    const item = items.find((i) => i.id === line.itemId);
-
                     return (
                       <tr key={idx} className="hover:bg-slate-50 dark:hover:bg-slate-800/50">
                         <td className="p-3 text-center text-slate-400 font-medium">{idx + 1}</td>
@@ -695,9 +692,6 @@ export function StockInManager() {
                             onChange={(itemId) => handleItemChange(idx, itemId)}
                             ariaLabel={`Mặt hàng dòng ${idx + 1}`}
                           />
-                        </td>
-                        <td className="p-3 text-center font-semibold text-slate-600 dark:text-slate-400">
-                          {item?.unitName || '-'}
                         </td>
                         <td className="p-3">
                           <input
