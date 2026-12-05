@@ -154,7 +154,6 @@ export type TabType =
   | 'stock-out'
   | 'lockers'
   | 'statistics'
-  | 'reports'
   | 'categories'
   | 'accounts'
   | 'settings';

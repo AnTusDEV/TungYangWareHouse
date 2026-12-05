@@ -4,18 +4,11 @@ import {
   Plus,
   Trash2,
   Edit2,
-  FileText,
-  Calendar,
-  User,
-  Warehouse,
   CheckCircle,
   AlertCircle,
   Eye,
   Check,
   Clock,
-  AlertTriangle,
-  UploadCloud,
-  RefreshCw,
 } from 'lucide-react';
 import { useInventoryStore } from '../../store/useInventoryStore';
 import { useAuthStore } from '../../store/useAuthStore';
@@ -27,7 +20,6 @@ import { ProductSelect } from '../common/ProductSelect';
 import {
   formatNumber,
   formatDate,
-  generateVoucherCode,
 } from '../../lib/formatters';
 
 // Helper to check 24-hour limit
@@ -67,14 +59,12 @@ export function StockInManager() {
     createStockInVoucher,
     updateStockInVoucher,
     deleteStockInVoucher,
-    syncLocalVouchersToSQLServer,
   } = useInventoryStore();
 
   const inboundVouchers = vouchers.filter((v) => v.type === 'IN');
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
-  const [isSyncingDetails, setIsSyncingDetails] = useState(false);
   const [editingVoucher, setEditingVoucher] = useState<StockVoucher | null>(null);
   const [deletingVoucher, setDeletingVoucher] = useState<StockVoucher | null>(null);
   const [viewingVoucher, setViewingVoucher] = useState<StockVoucher | null>(null);
@@ -83,36 +73,7 @@ export function StockInManager() {
   // Form State
   const [date, setDate] = useState<string>(new Date().toISOString().split('T')[0]);
   const [person, setPerson] = useState<string>(currentUserName);
-  const [department, setDepartment] = useState<string>('');
-  const [showDepartmentList, setShowDepartmentList] = useState<boolean>(false);
-  const departments = [
-    'Sếp + Trợ lý',
-    'Bảo vệ',
-    'Nhân sự',
-    'REICH',
-    'HCNS',
-    'Kế toán',
-    'Kinh doanh',
-    'Kế hoạch',
-    'Tạp vụ',
-    'Tạp vụ văn phòng',
-    'Nấu ăn',
-    'Lò luyện',
-    'Định hình',
-    'Khuôn',
-    'MARK',
-    'Xi mạ',
-    'Sơn TĐ',
-    'KCS',
-    'Kho TP 1',
-    'Kho TP 2',
-    'Kho thô',
-    'Gia công',
-    'Bảo dưỡng',
-  ];
-  const filteredDepartments = departments.filter((item) =>
-    item.toLowerCase().includes(department.trim().toLowerCase())
-  );
+  const [department, setDepartment] = useState<string>('HCNS');
   const [warehouseId, setWarehouseId] = useState<string>(warehouses[0]?.id || '');
   const [note, setNote] = useState<string>('');
 
@@ -126,28 +87,13 @@ export function StockInManager() {
     setAlertInfo(null);
     setDate(new Date().toISOString().split('T')[0]);
     setPerson(currentUserName);
-    setDepartment('');
+    setDepartment('HCNS');
     setWarehouseId(warehouses[0]?.id || '');
     setNote('');
     if (items.length > 0) {
       setLineItems([{ itemId: items[0].id, quantity: 10 }]);
     }
     setIsModalOpen(true);
-  };
-
-  const handleSyncDetailsToDb = async () => {
-    if (isSyncingDetails) return;
-    setAlertInfo(null);
-    setIsSyncingDetails(true);
-    try {
-      const res = await syncLocalVouchersToSQLServer('IN');
-      setAlertInfo({
-        type: res.success ? 'success' : 'error',
-        message: res.message,
-      });
-    } finally {
-      setIsSyncingDetails(false);
-    }
   };
 
   const handleOpenEdit = (v: StockVoucher) => {
@@ -161,7 +107,7 @@ export function StockInManager() {
     setAlertInfo(null);
     setDate(v.date || new Date().toISOString().split('T')[0]);
     setPerson(v.person || currentUserName);
-    setDepartment(v.department || '');
+    setDepartment(v.department || 'HCNS');
     setWarehouseId(v.warehouseId || warehouses[0]?.id || '');
     setNote(v.note || '');
     setLineItems(
@@ -298,7 +244,7 @@ export function StockInManager() {
     },
     {
       key: 'person',
-      header: 'Người Nhập & Bộ Phận',
+      header: 'Người Lập Phiếu',
       sortable: true,
       render: (v) => (
         <div>
@@ -323,25 +269,6 @@ export function StockInManager() {
           {formatNumber(v.totalQuantity)}
         </span>
       ),
-    },
-    {
-      key: '24hStatus',
-      header: 'Hạn Sửa/Xóa (24h)',
-      align: 'center',
-      render: (v) => {
-        const status = get24hStatus(v);
-        return (
-          <span
-            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold ${status.isEditable
-              ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20'
-              : 'bg-slate-100 dark:bg-slate-800 text-slate-400 border border-slate-200 dark:border-slate-700'
-              }`}
-          >
-            <Clock className="h-3 w-3" />
-            {status.text}
-          </span>
-        );
-      },
     },
     {
       key: 'note',
@@ -449,21 +376,6 @@ export function StockInManager() {
 
         <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
           <button
-            type="button"
-            onClick={handleSyncDetailsToDb}
-            disabled={isSyncingDetails || inboundVouchers.length === 0}
-            title="Đẩy toàn bộ chi tiết phiếu nhập đang lưu trên máy hiện tại lên SQL Server để các thiết bị khác xem được"
-            className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-xl border border-cyan-500/30 bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-700 dark:text-cyan-300 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            {isSyncingDetails ? (
-              <RefreshCw className="h-4 w-4 animate-spin" />
-            ) : (
-              <UploadCloud className="h-4 w-4" />
-            )}
-            <span>{isSyncingDetails ? 'Đang đồng bộ lên DB...' : 'Đồng bộ chi tiết lên DB'}</span>
-          </button>
-
-          <button
             onClick={handleOpenCreate}
             className="flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white shadow-md shadow-emerald-600/20 transition-all"
           >
@@ -479,7 +391,7 @@ export function StockInManager() {
         columns={columns}
         rowKey={(v) => v.id}
         searchKey={(v) => `${v.code} ${v.person} ${v.department || ''} ${v.warehouseName} ${v.note}`}
-        searchPlaceholder="Tìm kiếm số phiếu, người nhập, bộ phận..."
+        searchPlaceholder="Tìm kiếm số phiếu, người lập phiếu, bộ phận..."
         onRowClick={(v) => setViewingVoucher(v)}
       />
 
@@ -577,49 +489,18 @@ export function StockInManager() {
               />
             </div>
 
-            <div className="relative">
+            <div>
               <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                 Bộ Phận Nhận / Phòng Ban
               </label>
               <input
-                type="search"
+                type="text"
+                readOnly
+                disabled
                 value={department}
-                onChange={(e) => {
-                  setDepartment(e.target.value);
-                  setShowDepartmentList(true);
-                }}
-                onFocus={() => setShowDepartmentList(true)}
-                onBlur={() => {
-                  setTimeout(() => setShowDepartmentList(false), 150);
-                }}
-                placeholder="Nhập tên phòng ban để tìm kiếm..."
-                autoComplete="off"
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-xs text-slate-800 dark:text-slate-200 focus:border-emerald-500 focus:outline-none"
+                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/80 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-300 cursor-not-allowed opacity-90"
+                title="Mặc định HCNS (không thể chỉnh sửa)"
               />
-              {showDepartmentList && (
-                <div className="absolute z-50 mt-1 w-full max-h-52 overflow-y-auto rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-lg">
-                  {filteredDepartments.length > 0 ? (
-                    filteredDepartments.map((item) => (
-                      <button
-                        key={item}
-                        type="button"
-                        onMouseDown={(e) => e.preventDefault()}
-                        onClick={() => {
-                          setDepartment(item);
-                          setShowDepartmentList(false);
-                        }}
-                        className="w-full px-3 py-2 text-left text-xs text-slate-700 dark:text-slate-200 hover:bg-emerald-50 dark:hover:bg-slate-800"
-                      >
-                        {item}
-                      </button>
-                    ))
-                  ) : (
-                    <div className="px-3 py-2 text-xs text-slate-400">
-                      Không tìm thấy phòng ban
-                    </div>
-                  )}
-                </div>
-              )}
             </div>
 
             <div>

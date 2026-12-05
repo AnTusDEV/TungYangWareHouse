@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import {
-  Settings,
   RefreshCw,
   Download,
   Database,
@@ -278,6 +277,19 @@ export function SettingsView() {
                 </button>
               );
             })}
+            <button
+              type="button"
+              onClick={async () => {
+                const defaultCfg: SQLServerConfig = { ...DEFAULT_SQLSERVER_CONFIG, isCustom: false };
+                setFormConfig(defaultCfg);
+                setSqlServerConfig(defaultCfg);
+                setTestResult({ success: true, message: 'Đã chuyển về cấu hình mặc định (dbConfig.ts)! Đang tải dữ liệu...' });
+                await fetchFromSQLServer();
+              }}
+              className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:border-amber-500 hover:text-amber-600 dark:hover:text-amber-400 transition-all"
+            >
+              Mặc định (dbConfig)
+            </button>
           </div>
         </div>
 

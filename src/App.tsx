@@ -9,7 +9,6 @@ import { WarehouseManager } from './components/warehouses/WarehouseManager';
 import { ItemManager } from './components/items/ItemManager';
 import { StockInManager } from './components/stock-in/StockInManager';
 import { StockOutManager } from './components/stock-out/StockOutManager';
-import { ReportsView } from './components/reports/ReportsView';
 import { StatisticsView } from './components/statistics/StatisticsView';
 import { CategoryUnitManager } from './components/categories/CategoryUnitManager';
 import { SettingsView } from './components/settings/SettingsView';
@@ -19,7 +18,7 @@ import { LockerManager } from './components/lockers/LockerManager';
 
 export default function App() {
   const { activeTab, setActiveTab, theme, fetchFromSQLServer } = useInventoryStore();
-  const { isAuthenticated } = useAuthStore();
+  const { isAuthenticated, currentUser } = useAuthStore();
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
 
   // Ensure initial tab is dashboard on mount
@@ -33,6 +32,17 @@ export default function App() {
       fetchFromSQLServer();
     }
   }, [isAuthenticated, fetchFromSQLServer]);
+
+  // Redirect non-admin users away from restricted tabs
+  useEffect(() => {
+    if (
+      isAuthenticated &&
+      currentUser?.role !== 'admin' &&
+      (activeTab === 'settings' || activeTab === 'accounts')
+    ) {
+      setActiveTab('dashboard');
+    }
+  }, [isAuthenticated, currentUser?.role, activeTab, setActiveTab]);
 
   // Sync html element dark class
   useEffect(() => {
@@ -65,14 +75,12 @@ export default function App() {
         return <LockerManager />;
       case 'statistics':
         return <StatisticsView />;
-      case 'reports':
-        return <ReportsView />;
       case 'categories':
         return <CategoryUnitManager />;
       case 'accounts':
-        return <AccountManager />;
+        return currentUser?.role === 'admin' ? <AccountManager /> : <Dashboard />;
       case 'settings':
-        return <SettingsView />;
+        return currentUser?.role === 'admin' ? <SettingsView /> : <Dashboard />;
       default:
         return <Dashboard />;
     }

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Warehouse as WarehouseIcon, Plus, Edit2, Trash2, MapPin, User, Package, AlertCircle, CheckCircle, Eye } from 'lucide-react';
+import { Warehouse as WarehouseIcon, Plus, Edit2, Trash2, MapPin, User, AlertCircle, CheckCircle, Eye } from 'lucide-react';
 import { useInventoryStore } from '../../store/useInventoryStore';
 import { Warehouse } from '../../types/inventory';
 import { Modal } from '../common/Modal';

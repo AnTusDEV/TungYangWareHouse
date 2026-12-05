@@ -22,7 +22,7 @@ interface CategoryItemsModalProps {
 }
 
 export function CategoryItemsModal({ isOpen, onClose, category }: CategoryItemsModalProps) {
-  const { items, warehouses, setActiveTab } = useInventoryStore();
+  const { items, setActiveTab } = useInventoryStore();
   const [searchTerm, setSearchTerm] = useState('');
 
   if (!category) return null;

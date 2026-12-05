@@ -5,10 +5,8 @@ import {
   Package,
   ArrowDownLeft,
   ArrowUpRight,
-  BarChart3,
   Boxes,
   Settings,
-  ShieldCheck,
   ChevronLeft,
   ChevronRight,
   Users,
@@ -41,12 +39,13 @@ export function Sidebar({ isCollapsed, setIsCollapsed }: SidebarProps) {
     { id: 'stock-out', label: 'Xuất kho', icon: <ArrowUpRight className="h-4 w-4 text-rose-500" /> },
     { id: 'lockers', label: 'Quản lý tủ đồ', icon: <LayoutGrid className="h-4 w-4 text-amber-500" /> },
     { id: 'statistics', label: 'Thống kê', icon: <PieChart className="h-4 w-4" /> },
-    { id: 'reports', label: 'Báo cáo', icon: <BarChart3 className="h-4 w-4" /> },
     { id: 'categories', label: 'Danh mục', icon: <Boxes className="h-4 w-4" /> },
     ...(currentUser?.role === 'admin'
-      ? [{ id: 'accounts' as TabType, label: 'Tài khoản', icon: <Users className="h-4 w-4 text-purple-400" /> }]
+      ? [
+          { id: 'accounts' as TabType, label: 'Tài khoản', icon: <Users className="h-4 w-4 text-purple-400" /> },
+          { id: 'settings' as TabType, label: 'Cài đặt', icon: <Settings className="h-4 w-4" /> },
+        ]
       : []),
-    { id: 'settings', label: 'Cài đặt', icon: <Settings className="h-4 w-4" /> },
   ];
 
   return (
@@ -69,8 +68,8 @@ export function Sidebar({ isCollapsed, setIsCollapsed }: SidebarProps) {
               <h1 className="text-sm font-black text-red-700 dark:text-amber-400 tracking-wider truncate leading-tight uppercase">
                 TUNG YANG
               </h1>
-              <p className="text-[10px] text-amber-700 dark:text-red-400 font-bold tracking-widest uppercase">
-                Nhà Máy Nhôm - Quản Lý Kho
+              <p className="text-[10px] text-amber-700 dark:text-red-400 font-bold tracking-wider">
+                PM Phòng hành chính
               </p>
             </div>
           </div>

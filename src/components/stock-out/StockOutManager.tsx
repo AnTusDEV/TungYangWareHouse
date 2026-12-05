@@ -3,10 +3,6 @@ import {
   ArrowUpRight,
   Plus,
   Trash2,
-  FileText,
-  Calendar,
-  User,
-  Warehouse,
   CheckCircle,
   AlertCircle,
   Eye,
@@ -14,8 +10,6 @@ import {
   X,
   Check,
   AlertTriangle,
-  UploadCloud,
-  RefreshCw,
 } from 'lucide-react';
 import { useInventoryStore } from '../../store/useInventoryStore';
 import { useAuthStore } from '../../store/useAuthStore';
@@ -26,7 +20,6 @@ import { ProductSelect } from '../common/ProductSelect';
 import {
   formatNumber,
   formatDate,
-  generateVoucherCode,
 } from '../../lib/formatters';
 
 export function StockOutManager() {
@@ -40,14 +33,12 @@ export function StockOutManager() {
     logs,
     createStockOutVoucher,
     updateStockOutNote,
-    syncLocalVouchersToSQLServer,
   } = useInventoryStore();
 
   const outboundVouchers = vouchers.filter((v) => v.type === 'OUT');
 
   const [isCreating, setIsCreating] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
-  const [isSyncingDetails, setIsSyncingDetails] = useState(false);
   const [viewingVoucher, setViewingVoucher] = useState<StockVoucher | null>(null);
   const [isEditingNote, setIsEditingNote] = useState(false);
   const [noteDraft, setNoteDraft] = useState('');
@@ -108,21 +99,6 @@ export function StockOutManager() {
     const availableItem = items.find((i) => i.stockQuantity > 0) || items[0];
     if (availableItem) {
       setLineItems([{ itemId: availableItem.id, quantity: 1 }]);
-    }
-  };
-
-  const handleSyncDetailsToDb = async () => {
-    if (isSyncingDetails) return;
-    setAlertInfo(null);
-    setIsSyncingDetails(true);
-    try {
-      const res = await syncLocalVouchersToSQLServer('OUT');
-      setAlertInfo({
-        type: res.success ? 'success' : 'error',
-        message: res.message,
-      });
-    } finally {
-      setIsSyncingDetails(false);
     }
   };
 
@@ -195,10 +171,10 @@ export function StockOutManager() {
     }
   };
 
-  const handleOpenViewVoucher = (voucher: StockVoucher, startEditingNote = false) => {
+  const handleOpenViewVoucher = (voucher: StockVoucher) => {
     setViewingVoucher(voucher);
     setNoteDraft(voucher.note || '');
-    setIsEditingNote(startEditingNote);
+    setIsEditingNote(false);
     setNoteError(null);
   };
 
@@ -284,30 +260,17 @@ export function StockOutManager() {
       header: 'Thao Tác',
       align: 'center',
       render: (v) => (
-        <div className="inline-flex items-center justify-center gap-1">
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              handleOpenViewVoucher(v, false);
-            }}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-cyan-500 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-            title="Xem chi tiết phiếu xuất"
-          >
-            <Eye className="h-4 w-4" />
-          </button>
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              handleOpenViewVoucher(v, true);
-            }}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-amber-500 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-            title="Sửa ghi chú phiếu xuất"
-          >
-            <Edit2 className="h-4 w-4" />
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            handleOpenViewVoucher(v);
+          }}
+          className="p-1.5 rounded-lg text-slate-400 hover:text-cyan-500 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+          title="Xem chi tiết phiếu xuất"
+        >
+          <Eye className="h-4 w-4" />
+        </button>
       ),
     },
   ];
@@ -353,21 +316,6 @@ export function StockOutManager() {
 
         <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
           <button
-            type="button"
-            onClick={handleSyncDetailsToDb}
-            disabled={isSyncingDetails || outboundVouchers.length === 0}
-            title="Đẩy toàn bộ chi tiết phiếu xuất đang lưu trên máy hiện tại lên SQL Server để các thiết bị khác xem được"
-            className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-xl border border-cyan-500/30 bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-700 dark:text-cyan-300 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            {isSyncingDetails ? (
-              <RefreshCw className="h-4 w-4 animate-spin" />
-            ) : (
-              <UploadCloud className="h-4 w-4" />
-            )}
-            <span>{isSyncingDetails ? 'Đang đồng bộ lên DB...' : 'Đồng bộ chi tiết lên DB'}</span>
-          </button>
-
-          <button
             onClick={handleOpenCreate}
             className="flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-xl bg-rose-600 hover:bg-rose-500 text-white shadow-md shadow-rose-600/20 transition-all"
           >
@@ -384,7 +332,7 @@ export function StockOutManager() {
         rowKey={(v) => v.id}
         searchKey={(v) => `${v.code} ${v.person} ${v.warehouseName} ${v.note}`}
         searchPlaceholder="Tìm kiếm số phiếu, người lập phiếu..."
-        onRowClick={(v) => handleOpenViewVoucher(v, false)}
+        onRowClick={(v) => handleOpenViewVoucher(v)}
       />
 
       {/* Create Outbound Voucher Modal */}

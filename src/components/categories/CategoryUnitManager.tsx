@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Boxes, Plus, Edit2, Trash2, Layers, Tag, Eye, RefreshCw, CheckCircle, AlertCircle } from 'lucide-react';
+import { Boxes, Plus, Edit2, Trash2, Layers, Tag, Eye, CheckCircle, AlertCircle } from 'lucide-react';
 import { useInventoryStore } from '../../store/useInventoryStore';
 import { Category, Unit } from '../../types/inventory';
 import { Modal } from '../common/Modal';
@@ -17,7 +17,6 @@ export function CategoryUnitManager() {
     addUnit,
     updateUnit,
     deleteUnit,
-    syncMissingCategoriesFromItems,
   } = useInventoryStore();
 
   const [activeSubTab, setActiveSubTab] = useState<'categories' | 'units'>('categories');
@@ -145,20 +144,6 @@ export function CategoryUnitManager() {
     }
   };
 
-  const handleSyncFromItems = async () => {
-    if (isSaving) return;
-    setIsSaving(true);
-    try {
-      const res = await syncMissingCategoriesFromItems();
-      setAlertInfo({
-        type: res.success ? 'success' : 'error',
-        message: res.message,
-      });
-    } finally {
-      setIsSaving(false);
-    }
-  };
-
   return (
     <div className="space-y-6">
       {alertInfo && (
@@ -234,15 +219,6 @@ export function CategoryUnitManager() {
             </h3>
             <div className="flex items-center gap-2">
               <button
-                onClick={handleSyncFromItems}
-                disabled={isSaving}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 shadow-sm transition-all disabled:opacity-50"
-                title="Quét lại sản phẩm và tự động khôi phục các nhóm hàng còn thiếu"
-              >
-                <RefreshCw className={`h-3.5 w-3.5 ${isSaving ? 'animate-spin' : ''}`} />
-                <span>Đồng Bộ Từ Sản Phẩm</span>
-              </button>
-              <button
                 onClick={handleOpenAddCat}
                 className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white shadow"
               >
@@ -259,15 +235,14 @@ export function CategoryUnitManager() {
                 Chưa có nhóm hàng hóa nào
               </h4>
               <p className="text-xs text-slate-500 max-w-md mx-auto mb-4">
-                Các sản phẩm đã có nhóm hàng nhưng danh mục hệ thống chưa được đồng bộ. Bấm nút dưới đây để khôi phục ngay lập tức!
+                Bấm nút bên dưới để tạo nhóm hàng hóa mới cho hệ thống.
               </p>
               <button
-                onClick={handleSyncFromItems}
-                disabled={isSaving}
-                className="inline-flex items-center gap-2 px-4 py-2 text-xs font-bold rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white shadow-lg shadow-cyan-600/20 disabled:opacity-50"
+                onClick={handleOpenAddCat}
+                className="inline-flex items-center gap-2 px-4 py-2 text-xs font-bold rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white shadow-lg shadow-cyan-600/20"
               >
-                <RefreshCw className={`h-4 w-4 ${isSaving ? 'animate-spin' : ''}`} />
-                <span>Khôi Phục Nhóm Hàng Từ Sản Phẩm</span>
+                <Plus className="h-4 w-4" />
+                <span>Thêm Nhóm Hàng</span>
               </button>
             </div>
           ) : (
@@ -347,15 +322,6 @@ export function CategoryUnitManager() {
               Danh Sách Đơn Vị Tính Linh Hoạt
             </h3>
             <div className="flex items-center gap-2">
-              <button
-                onClick={handleSyncFromItems}
-                disabled={isSaving}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 shadow-sm transition-all disabled:opacity-50"
-                title="Quét lại sản phẩm và tự động khôi phục các đơn vị tính còn thiếu"
-              >
-                <RefreshCw className={`h-3.5 w-3.5 ${isSaving ? 'animate-spin' : ''}`} />
-                <span>Đồng Bộ Từ Sản Phẩm</span>
-              </button>
               <button
                 onClick={handleOpenAddUnit}
                 className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white shadow"

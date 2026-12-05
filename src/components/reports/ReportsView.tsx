@@ -1,11 +1,11 @@
 import React, { useState } from 'react';
-import { BarChart3, Download, TrendingUp, AlertTriangle, PackageCheck, FileSpreadsheet } from 'lucide-react';
+import { BarChart3, Download, FileSpreadsheet } from 'lucide-react';
 import { useInventoryStore } from '../../store/useInventoryStore';
 import { formatNumber } from '../../lib/formatters';
-import { exportStockReportToExcel, exportHistoryToExcel } from '../../lib/excel';
+import { exportStockReportToExcel } from '../../lib/excel';
 
 export function ReportsView() {
-  const { items, vouchers, logs, warehouses } = useInventoryStore();
+  const { items, warehouses } = useInventoryStore();
 
   const [selectedWarehouse, setSelectedWarehouse] = useState<string>('ALL');
 

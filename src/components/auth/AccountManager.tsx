@@ -11,15 +11,12 @@ import {
   Edit2,
   Trash2,
   CheckCircle2,
-  XCircle,
   AlertCircle,
   UserCheck,
   UserX,
-  Briefcase,
-  FileText,
 } from 'lucide-react';
 import { useAuthStore } from '../../store/useAuthStore';
-import { User, UserRole, UserStatus } from '../../types/auth';
+import { User, UserRole } from '../../types/auth';
 import { Modal } from '../common/Modal';
 import { ConfirmDialog } from '../common/ConfirmDialog';
 

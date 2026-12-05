@@ -1,11 +1,10 @@
 import 'dotenv/config';
 import express from 'express';
 import path from 'path';
-import fs from 'fs';
 import bcrypt from 'bcryptjs';
 import mssql from 'mssql';
 import { createServer as createViteServer } from 'vite';
-import { DEFAULT_DB_CONFIG } from './dbConfig';
+import { getDefaultDbConfig } from './dbConfig';
 
 const app = express();
 const PORT = process.env.PORT ? Number(process.env.PORT) : 3000;
@@ -660,27 +659,22 @@ function sanitizeIdentifier(name: string): string {
 // ==========================================
 
 function resolveMssqlConnectionParams(config?: any) {
+  const defaultDb = getDefaultDbConfig();
   const useCustom = Boolean(config?.isCustom && config?.host);
-  const effectiveConfig = useCustom
-    ? config
-    : process.env.MSSQL_HOST
-      ? {}
-      : (config || {});
+  const effectiveConfig = useCustom ? config : {};
 
-  const host = effectiveConfig?.host || process.env.MSSQL_HOST || DEFAULT_DB_CONFIG.host;
-  const port = Number(effectiveConfig?.port || process.env.MSSQL_PORT || DEFAULT_DB_CONFIG.port);
-  const user = effectiveConfig?.user || process.env.MSSQL_USER || DEFAULT_DB_CONFIG.user;
+  const host = effectiveConfig?.host || defaultDb.host;
+  const port = Number(effectiveConfig?.port || defaultDb.port);
+  const user = effectiveConfig?.user || defaultDb.user;
   const password =
-    effectiveConfig?.password !== undefined && effectiveConfig?.password !== ''
+    effectiveConfig?.password !== undefined
       ? effectiveConfig.password
-      : process.env.MSSQL_PASSWORD !== undefined && process.env.MSSQL_PASSWORD !== ''
-        ? process.env.MSSQL_PASSWORD
-        : DEFAULT_DB_CONFIG.password;
-  const database = effectiveConfig?.database || process.env.MSSQL_DATABASE || DEFAULT_DB_CONFIG.database;
+      : defaultDb.password;
+  const database = effectiveConfig?.database || defaultDb.database;
   const encrypt =
     effectiveConfig?.encrypt !== undefined
       ? Boolean(effectiveConfig.encrypt)
-      : DEFAULT_DB_CONFIG.encrypt;
+      : defaultDb.encrypt;
 
   return { host, port, user, password, database, encrypt };
 }
@@ -2937,7 +2931,7 @@ async function startServer() {
   } else {
     const distPath = path.join(process.cwd(), 'dist');
     app.use(express.static(distPath));
-    app.get('*', (req, res) => {
+    app.get('*', (_req, res) => {
       res.sendFile(path.join(distPath, 'index.html'));
     });
   }

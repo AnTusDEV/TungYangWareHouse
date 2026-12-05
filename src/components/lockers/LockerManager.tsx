@@ -6,7 +6,6 @@ import {
   Edit2,
   Trash2,
   Search,
-  RefreshCw,
   User,
   Wrench,
   CheckCircle,
@@ -793,16 +792,6 @@ export function LockerManager() {
 
         {/* Right Actions */}
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={loadLockers}
-            disabled={isLoading}
-            className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors whitespace-nowrap shrink-0 disabled:opacity-60"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${isLoading ? 'animate-spin' : ''}`} />
-            <span>Tải lại DB</span>
-          </button>
-
           {subView === 'grid' && zones.length > 0 && (
             <div className="relative">
               <button

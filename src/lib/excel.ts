@@ -1,5 +1,5 @@
 import * as XLSX from 'xlsx';
-import { Item, InventoryLog } from '../types/inventory';
+import { Item } from '../types/inventory';
 
 export function exportItemsToExcel(items: Item[], fileName = 'Danh_sach_hang_hoa.xlsx') {
   const data = items.map((item, index) => ({
@@ -30,57 +30,6 @@ export function exportItemsToExcel(items: Item[], fileName = 'Danh_sach_hang_hoa
   worksheet['!cols'] = Object.keys(max_width).map((key) => ({
     wch: max_width[key],
   }));
-
-  XLSX.writeFile(workbook, fileName);
-}
-
-export function exportStockReportToExcel(items: Item[], fileName = 'Bao_cao_ton_kho.xlsx') {
-  const data = items.map((item, index) => {
-    let statusLabel = 'Còn hàng';
-    if (item.stockQuantity <= 0) statusLabel = 'Hết hàng';
-    else if (item.maxStockLevel && item.stockQuantity >= item.maxStockLevel) statusLabel = 'Tồn nhiều';
-
-    return {
-      'STT': index + 1,
-      'Mã Hàng': item.code,
-      'Tên Sản Phẩm': item.name,
-      'Nhóm Hàng': item.categoryName,
-      'Đơn Vị': item.unitName,
-      'Kho Lưu Trữ': item.warehouseName,
-      'Tồn Kho': item.stockQuantity,
-      'Trạng Thái Tồn': statusLabel,
-      'Ghi Chú': item.note || '',
-    };
-  });
-
-  const worksheet = XLSX.utils.json_to_sheet(data);
-  const workbook = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(workbook, worksheet, 'Báo Cáo Tồn Kho');
-
-  XLSX.writeFile(workbook, fileName);
-}
-
-export function exportHistoryToExcel(logs: InventoryLog[], fileName = 'Lich_su_nhap_xuat.xlsx') {
-  const data = logs.map((log, index) => ({
-    'STT': index + 1,
-    'Ngày GD': log.date,
-    'Mã Phiếu': log.voucherCode,
-    'Loại GD': log.type === 'IN' ? 'Nhập kho' : 'Xuất kho',
-    'Mã Hàng': log.itemCode,
-    'Tên Hàng': log.itemName,
-    'Nhóm Hàng': log.categoryName,
-    'Kho': log.warehouseName,
-    'Số Lượng': log.quantity,
-    'Tồn Trước': log.previousStock,
-    'Tồn Sau': log.newStock,
-    'Người Thực Hiện': log.person,
-    'Bộ Phận Nhận': log.department || '-',
-    'Ghi Chú': log.note || '',
-  }));
-
-  const worksheet = XLSX.utils.json_to_sheet(data);
-  const workbook = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(workbook, worksheet, 'Lịch Sử GD');
 
   XLSX.writeFile(workbook, fileName);
 }
@@ -160,8 +109,12 @@ export interface ProductStatExportRow {
   categoryName: string;
   unitName: string;
   totalQuantity: number;
+  inboundQuantity?: number;
   voucherCount: number;
   departmentCount: number;
+  openingStock?: number | null;
+  closingStock?: number | null;
+  currentStock?: number | null;
   sharePercent: number;
   departments: {
     department: string;
@@ -198,7 +151,11 @@ export function exportStatisticsToExcel(
     'ĐVT': p.unitName || '-',
     'Số Bộ Phận Nhận': p.departmentCount,
     'Số Lần Cấp': p.voucherCount,
+    'Tồn Đầu': p.openingStock ?? '-',
+    'SL Đã Nhập': p.inboundQuantity ?? 0,
     'Tổng SL Đã Cấp': p.totalQuantity,
+    'Tồn Cuối Kỳ': p.closingStock ?? '-',
+    'Tồn Hiện Tại': p.currentStock ?? '-',
     'Tỷ Trọng (%)': Number(p.sharePercent.toFixed(1)),
   }));
   const productSheet = XLSX.utils.json_to_sheet(productSheetData);

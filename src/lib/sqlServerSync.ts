@@ -40,7 +40,10 @@ export function getStoredSQLServerConfig(): SQLServerConfig {
 
 export function hasCustomSQLServerConfig(): boolean {
   try {
-    return Boolean(localStorage.getItem(CONFIG_STORAGE_KEY));
+    const saved = localStorage.getItem(CONFIG_STORAGE_KEY);
+    if (!saved) return false;
+    const parsed = JSON.parse(saved);
+    return parsed?.isCustom !== false;
   } catch {
     return false;
   }
@@ -48,6 +51,10 @@ export function hasCustomSQLServerConfig(): boolean {
 
 export function saveStoredSQLServerConfig(config: SQLServerConfig) {
   try {
+    if (config.isCustom === false) {
+      localStorage.removeItem(CONFIG_STORAGE_KEY);
+      return;
+    }
     localStorage.setItem(CONFIG_STORAGE_KEY, JSON.stringify(config));
   } catch (e) {
     console.error('Failed to save SQL Server config', e);

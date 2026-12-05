@@ -128,6 +128,52 @@ function parseDateParts(dateStr: string): ParsedDateParts | null {
   return null;
 }
 
+function getPeriodDateRangeScore(
+  periodType: PeriodType,
+  selectedYear: number,
+  selectedWeek: number,
+  selectedMonth: number,
+  selectedQuarter: number
+): { startScore: number; endScore: number } {
+  if (periodType === 'week') {
+    const jan4 = new Date(Date.UTC(selectedYear, 0, 4));
+    const jan4Day = jan4.getUTCDay() || 7;
+    const week1Monday = new Date(jan4);
+    week1Monday.setUTCDate(jan4.getUTCDate() - (jan4Day - 1));
+    const weekStart = new Date(week1Monday);
+    weekStart.setUTCDate(week1Monday.getUTCDate() + (selectedWeek - 1) * 7);
+    const weekEnd = new Date(weekStart);
+    weekEnd.setUTCDate(weekStart.getUTCDate() + 6);
+    const startScore =
+      weekStart.getUTCFullYear() * 10000 +
+      (weekStart.getUTCMonth() + 1) * 100 +
+      weekStart.getUTCDate();
+    const endScore =
+      weekEnd.getUTCFullYear() * 10000 +
+      (weekEnd.getUTCMonth() + 1) * 100 +
+      weekEnd.getUTCDate();
+    return { startScore, endScore };
+  }
+  if (periodType === 'month') {
+    return {
+      startScore: selectedYear * 10000 + selectedMonth * 100 + 1,
+      endScore: selectedYear * 10000 + selectedMonth * 100 + 31,
+    };
+  }
+  if (periodType === 'quarter') {
+    const startMonth = (selectedQuarter - 1) * 3 + 1;
+    const endMonth = selectedQuarter * 3;
+    return {
+      startScore: selectedYear * 10000 + startMonth * 100 + 1,
+      endScore: selectedYear * 10000 + endMonth * 100 + 31,
+    };
+  }
+  return {
+    startScore: selectedYear * 10000 + 101,
+    endScore: selectedYear * 10000 + 1231,
+  };
+}
+
 interface OutboundLineRecord {
   voucherId: string;
   voucherCode: string;
@@ -177,8 +223,11 @@ interface ProductStat {
   categoryName: string;
   unitName: string;
   totalQuantity: number;
+  inboundQuantity: number;
   voucherCount: number;
   departmentCount: number;
+  openingStock: number | null;
+  closingStock: number | null;
   currentStock: number | null;
   sharePercent: number;
   departments: ProductDepartmentDetail[];
@@ -376,6 +425,80 @@ export function StatisticsView() {
     return `Năm ${selectedYear}`;
   }, [periodType, selectedYear, effectiveSelectedWeek, weeksOfSelectedYear, selectedMonth, selectedQuarter]);
 
+  // Net stock delta from the start of the selected period onwards, plus IN/OUT inside the selected period
+  const { netChangeSincePeriodStartMap, periodInboundMap, periodOutboundAllMap } = useMemo(() => {
+    const { startScore, endScore } = getPeriodDateRangeScore(
+      periodType,
+      selectedYear,
+      effectiveSelectedWeek,
+      selectedMonth,
+      selectedQuarter
+    );
+    const deltaMap = new Map<string, number>();
+    const inboundMap = new Map<string, number>();
+    const outboundAllMap = new Map<string, number>();
+
+    vouchers.forEach((v) => {
+      const parts = parseDateParts(v.date);
+      if (!parts) return;
+      const txScore = parts.year * 10000 + parts.month * 100 + parts.day;
+      if (txScore < startScore) return;
+
+      let lineItems = v.items || [];
+      if (lineItems.length === 0) {
+        lineItems = logs
+          .filter(
+            (l) =>
+              l.type === v.type &&
+              ((l.voucherId && l.voucherId === v.id) || (l.voucherCode && v.code && l.voucherCode === v.code))
+          )
+          .map((l) => {
+            const meta = itemMetaById.get(l.itemId) || itemMetaByCode.get(l.itemCode);
+            return {
+              itemId: l.itemId,
+              itemCode: l.itemCode,
+              itemName: l.itemName,
+              unitName: meta?.unitName || '',
+              quantity: l.quantity,
+            };
+          });
+      }
+
+      const sign = v.type === 'IN' ? 1 : -1;
+      const inSelectedPeriod = txScore <= endScore;
+      lineItems.forEach((li) => {
+        const qty = Number(li.quantity) || 0;
+        if (qty <= 0) return;
+        const meta = itemMetaById.get(li.itemId) || itemMetaByCode.get(li.itemCode);
+        const key = meta?.id || li.itemId || li.itemCode;
+        deltaMap.set(key, (deltaMap.get(key) || 0) + sign * qty);
+        if (inSelectedPeriod) {
+          if (v.type === 'IN') {
+            inboundMap.set(key, (inboundMap.get(key) || 0) + qty);
+          } else {
+            outboundAllMap.set(key, (outboundAllMap.get(key) || 0) + qty);
+          }
+        }
+      });
+    });
+
+    return {
+      netChangeSincePeriodStartMap: deltaMap,
+      periodInboundMap: inboundMap,
+      periodOutboundAllMap: outboundAllMap,
+    };
+  }, [
+    vouchers,
+    logs,
+    itemMetaById,
+    itemMetaByCode,
+    periodType,
+    selectedYear,
+    effectiveSelectedWeek,
+    selectedMonth,
+    selectedQuarter,
+  ]);
+
   // Aggregations: KPIs, Department Stats, Product Stats
   const { totalIssuedQty, totalVouchersCount, departmentStats, productStats } = useMemo(() => {
     let totalQty = 0;
@@ -498,6 +621,14 @@ export function StatisticsView() {
 
     const prodList: ProductStat[] = Array.from(prodMap.values()).map((p) => {
       const meta = itemMetaById.get(p.itemId) || itemMetaByCode.get(p.itemCode);
+      const resolvedKey = meta ? meta.id : (p.itemId || p.itemCode);
+      const currentStock = meta ? meta.stockQuantity : null;
+      const netSinceStart = netChangeSincePeriodStartMap.get(resolvedKey) || 0;
+      const inboundQuantity = periodInboundMap.get(resolvedKey) || 0;
+      const outboundInPeriodAll = periodOutboundAllMap.get(resolvedKey) || 0;
+      const openingStock = currentStock !== null ? Math.max(0, currentStock - netSinceStart) : null;
+      const closingStock =
+        openingStock !== null ? Math.max(0, openingStock + inboundQuantity - outboundInPeriodAll) : null;
       const departments = Array.from(p.departmentsMap.values())
         .map(({ vouchers: _v, ...rest }) => rest)
         .sort((a, b) => b.quantity - a.quantity);
@@ -509,9 +640,12 @@ export function StatisticsView() {
         categoryName: p.categoryName,
         unitName: p.unitName,
         totalQuantity: p.totalQuantity,
+        inboundQuantity,
         voucherCount: p.vouchers.size,
         departmentCount: departments.length,
-        currentStock: meta ? meta.stockQuantity : null,
+        openingStock,
+        closingStock,
+        currentStock,
         sharePercent: totalQty > 0 ? (p.totalQuantity / totalQty) * 100 : 0,
         departments,
       };
@@ -527,7 +661,15 @@ export function StatisticsView() {
       departmentStats: deptList,
       productStats: prodList,
     };
-  }, [filteredRecords, sortDirection, itemMetaById, itemMetaByCode]);
+  }, [
+    filteredRecords,
+    sortDirection,
+    itemMetaById,
+    itemMetaByCode,
+    netChangeSincePeriodStartMap,
+    periodInboundMap,
+    periodOutboundAllMap,
+  ]);
 
   // Chart data (always top 10 descending regardless of table sort)
   const deptChartData = useMemo(
@@ -1153,8 +1295,11 @@ export function StatisticsView() {
                       <th className="p-3 text-center">ĐVT</th>
                       <th className="p-3 text-right">Bộ Phận Nhận</th>
                       <th className="p-3 text-right">Số Lần Cấp</th>
-                      <th className="p-3 text-right">Tồn Hiện Tại</th>
+                      <th className="p-3 text-right">Tồn Đầu</th>
+                      <th className="p-3 text-right">SL Đã Nhập</th>
                       <th className="p-3 text-right">Tổng SL Đã Cấp</th>
+                      <th className="p-3 text-right">Tồn Cuối Kỳ</th>
+                      <th className="p-3 text-right">Tồn Hiện Tại</th>
                       <th className="p-3 w-40 text-right">Tỷ Trọng</th>
                     </tr>
                   </thead>
@@ -1196,11 +1341,20 @@ export function StatisticsView() {
                             <td className="p-3 text-right font-mono tabular-nums text-slate-600 dark:text-slate-300">
                               {formatNumber(prod.voucherCount)}
                             </td>
-                            <td className="p-3 text-right font-mono tabular-nums text-slate-600 dark:text-slate-300">
-                              {prod.currentStock !== null ? formatNumber(prod.currentStock) : '-'}
+                            <td className="p-3 text-right font-mono tabular-nums font-semibold text-slate-700 dark:text-slate-200">
+                              {prod.openingStock !== null ? formatNumber(prod.openingStock) : '-'}
+                            </td>
+                            <td className="p-3 text-right font-mono tabular-nums font-semibold text-emerald-600 dark:text-emerald-400">
+                              {prod.inboundQuantity > 0 ? `+${formatNumber(prod.inboundQuantity)}` : '0'}
                             </td>
                             <td className="p-3 text-right font-mono tabular-nums font-bold text-amber-600 dark:text-amber-400">
                               {formatNumber(prod.totalQuantity)}
+                            </td>
+                            <td className="p-3 text-right font-mono tabular-nums font-semibold text-cyan-600 dark:text-cyan-400">
+                              {prod.closingStock !== null ? formatNumber(prod.closingStock) : '-'}
+                            </td>
+                            <td className="p-3 text-right font-mono tabular-nums text-slate-600 dark:text-slate-300">
+                              {prod.currentStock !== null ? formatNumber(prod.currentStock) : '-'}
                             </td>
                             <td className="p-3 text-right">
                               <div className="flex items-center justify-end gap-2">
@@ -1219,7 +1373,7 @@ export function StatisticsView() {
 
                           {isExpanded && (
                             <tr className="bg-slate-50/80 dark:bg-slate-950/50">
-                              <td colSpan={9} className="px-6 py-3">
+                              <td colSpan={12} className="px-6 py-3">
                                 <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-2">
                                   Phân bổ sản phẩm {prod.itemName} theo bộ phận nhận · {periodLabel}
                                 </div>

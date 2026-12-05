@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ShieldCheck, Lock, User as UserIcon, AlertCircle, ArrowRight, Eye, EyeOff, CheckSquare, Square } from 'lucide-react';
+import { Lock, User as UserIcon, AlertCircle, ArrowRight, Eye, EyeOff, CheckSquare, Square } from 'lucide-react';
 import { useAuthStore } from '../../store/useAuthStore';
 
 export function LoginView() {

@@ -5,13 +5,7 @@ import {
   ArrowUpRight,
   AlertTriangle,
   Layers,
-  TrendingUp,
   Boxes,
-  Calendar,
-  Filter,
-  ArrowUpRight as ArrowUp,
-  ArrowDownRight,
-  Zap,
   CheckCircle,
 } from 'lucide-react';
 import {
@@ -23,10 +17,7 @@ import {
   XAxis,
   YAxis,
   Tooltip,
-  Legend,
   ResponsiveContainer,
-  LineChart,
-  Line,
   CartesianGrid,
 } from 'recharts';
 import { useInventoryStore } from '../../store/useInventoryStore';
@@ -39,7 +30,6 @@ const PIE_COLORS = ['#06b6d4', '#3b82f6', '#10b981', '#f59e0b', '#8b5cf6', '#ec4
 
 export function Dashboard() {
   const { items, vouchers, categories, warehouses, setActiveTab } = useInventoryStore();
-  const [dateFilter, setDateFilter] = useState<'this-month' | 'last-month' | 'all'>('this-month');
 
   // Popups State for Categories and Warehouses
   const [selectedCategoryModal, setSelectedCategoryModal] = useState<Category | null>(null);
@@ -109,17 +99,6 @@ export function Dashboard() {
     .filter((d) => d.xuất > 0)
     .sort((a, b) => b.xuất - a.xuất)
     .slice(0, 5);
-
-  // 4. Warehouse Stock Comparison
-  const warehouseData = warehouses.map((wh) => {
-    const whItems = items.filter((i) => i.warehouseId === wh.id);
-    const qty = whItems.reduce((sum, i) => sum + i.stockQuantity, 0);
-    return {
-      name: wh.name,
-      'Số lượng tồn': qty,
-      'Số mặt hàng': whItems.length,
-    };
-  });
 
   return (
     <div className="space-y-6 pb-8">

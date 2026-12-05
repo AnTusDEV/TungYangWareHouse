@@ -5,14 +5,8 @@ import {
   ArrowUpRight,
   X,
   Package,
-  Warehouse,
-  AlertTriangle,
-  CheckCircle2,
-  XCircle,
   ArrowRight,
-  Database,
   User,
-  Shield,
   KeyRound,
   LogOut,
   ChevronDown,
@@ -105,7 +99,6 @@ export function Header({ onOpenQuickStockIn, onOpenQuickStockOut }: HeaderProps)
     'stock-out': { title: 'Phiếu Xuất Kho', subtitle: 'Tạo phiếu xuất cấp phát & tự động trừ tồn kho' },
     lockers: { title: 'Quản Lý Tủ Đồ', subtitle: 'Sơ đồ tủ đồ theo khu vực, cấp phát nhân viên & lịch sử thay đổi' },
     statistics: { title: 'Thống Kê Cấp Phát', subtitle: 'Thống kê sản phẩm đã cấp phát theo bộ phận và mặt hàng theo tuần, tháng, quý, năm' },
-    reports: { title: 'Báo Cáo Thống Kê', subtitle: 'Thống kê tổng hợp Nhập - Xuất - Tồn & phân tích mặt hàng' },
     categories: { title: 'Quản Lý Danh Mục', subtitle: 'Phân loại nhóm hàng & danh mục đơn vị tính linh hoạt' },
     accounts: { title: 'Quản Lý Tài Khoản', subtitle: 'Quản lý người dùng, phân quyền & bảo mật hệ thống' },
     settings: { title: 'Cài Đặt & Thiết Lập', subtitle: 'Cấu hình hệ thống, kết nối CSDL & giao diện' },
@@ -169,8 +162,6 @@ export function Header({ onOpenQuickStockIn, onOpenQuickStockOut }: HeaderProps)
                 <div className="max-h-72 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
                   {matchedItems.length > 0 ? (
                     matchedItems.slice(0, 8).map((item) => {
-                      const isLowStock =
-                        item.minStockLevel !== undefined && item.stockQuantity <= item.minStockLevel;
                       const isOutOfStock = item.stockQuantity <= 0;
 
                       return (

@@ -95,13 +95,6 @@ interface InventoryState {
   importItems: (
     importedItems: Partial<Item>[]
   ) => Promise<{ success: boolean; message: string; successCount: number; errorCount: number }>;
-  syncMissingCategoriesFromItems: () => Promise<{
-    success: boolean;
-    message: string;
-    addedCats: number;
-    addedUnits: number;
-    addedWarehouses: number;
-  }>;
 
   // Actions - Vouchers (Inbound / Outbound)
   createStockInVoucher: (data: {
@@ -142,14 +135,6 @@ interface InventoryState {
   ) => Promise<{ success: boolean; message: string; voucher?: StockVoucher }>;
 
   deleteVoucher: (id: string) => void;
-
-  syncLocalVouchersToSQLServer: (type?: 'IN' | 'OUT') => Promise<{
-    success: boolean;
-    message: string;
-    syncedCount: number;
-    syncedItemsCount: number;
-    skippedEmptyCount: number;
-  }>;
 
   // Utility
   clearLocalData: () => void;
@@ -935,63 +920,6 @@ export const useInventoryStore = create<InventoryState>()(
         };
       },
 
-      syncMissingCategoriesFromItems: async () => {
-        const state = get();
-        const { categories, units, warehouses, newCats, newUnits, newWhs } = recoverMasterDataFromItems(
-          state.items,
-          state.categories,
-          state.units,
-          state.warehouses
-        );
-
-        if (newCats.length === 0 && newUnits.length === 0 && newWhs.length === 0) {
-          return {
-            success: true,
-            message: 'Tất cả nhóm hàng, đơn vị tính và kho đã được đồng bộ đầy đủ từ sản phẩm!',
-            addedCats: 0,
-            addedUnits: 0,
-            addedWarehouses: 0,
-          };
-        }
-
-        const dbRes = await importItemsBatchToSQLServer(state.sqlServerConfig, {
-          categories: newCats,
-          units: newUnits,
-          warehouses: newWhs,
-          items: [],
-        });
-
-        if (!dbRes.success) {
-          set({
-            isSQLServerConnected: false,
-            sqlServerError: dbRes.message || 'Không thể đồng bộ danh mục lên SQL Server',
-          });
-          return {
-            success: false,
-            message: `Không thể lưu danh mục khôi phục lên SQL Server: ${dbRes.message || 'Lỗi kết nối cơ sở dữ liệu'}`,
-            addedCats: 0,
-            addedUnits: 0,
-            addedWarehouses: 0,
-          };
-        }
-
-        set({
-          categories,
-          units,
-          warehouses,
-          isSQLServerConnected: true,
-          sqlServerError: null,
-        });
-
-        return {
-          success: true,
-          message: `Đã khôi phục và lưu lên SQL Server: ${newCats.length} nhóm hàng, ${newUnits.length} đơn vị tính, ${newWhs.length} kho.`,
-          addedCats: newCats.length,
-          addedUnits: newUnits.length,
-          addedWarehouses: newWhs.length,
-        };
-      },
-
       // Create Inbound Stock Voucher
       createStockInVoucher: async (data) => {
         const state = get();
@@ -1498,164 +1426,6 @@ export const useInventoryStore = create<InventoryState>()(
         set((state) => ({
           vouchers: state.vouchers.filter((v) => v.id !== id),
         }));
-      },
-
-      syncLocalVouchersToSQLServer: async (type) => {
-        const state = get();
-        const config = state.sqlServerConfig;
-        const targetVouchers = type
-          ? state.vouchers.filter((v) => v.type === type)
-          : state.vouchers;
-
-        if (targetVouchers.length === 0) {
-          return {
-            success: false,
-            message: 'Không có phiếu nào trong bộ nhớ để đồng bộ lên SQL Server.',
-            syncedCount: 0,
-            syncedItemsCount: 0,
-            skippedEmptyCount: 0,
-          };
-        }
-
-        let syncedCount = 0;
-        let syncedItemsCount = 0;
-        let skippedEmptyCount = 0;
-        const failedCodes: string[] = [];
-        let lastErrorMessage = '';
-
-        for (const v of targetVouchers) {
-          const matchingLogs = state.logs.filter(
-            (l) => l.voucherId === v.id || (v.code && l.voucherCode === v.code)
-          );
-
-          const effectiveItems =
-            v.items && v.items.length > 0
-              ? v.items
-              : matchingLogs.map((l) => {
-                  const matchedItem = state.items.find(
-                    (i) => i.id === l.itemId || i.code === l.itemCode
-                  );
-                  return {
-                    itemId: l.itemId,
-                    itemCode: l.itemCode,
-                    itemName: l.itemName,
-                    unitName: matchedItem?.unitName || '',
-                    quantity: l.quantity,
-                    currentStock: l.newStock,
-                  };
-                });
-
-          if (effectiveItems.length === 0) {
-            skippedEmptyCount++;
-            continue;
-          }
-
-          const computedTotalQty = effectiveItems.reduce(
-            (sum, li) => sum + (Number(li.quantity) || 0),
-            0
-          );
-
-          const voucherPayload: StockVoucher = {
-            ...v,
-            items: effectiveItems,
-            totalQuantity: v.totalQuantity || computedTotalQty,
-          };
-
-          const logsToSave: InventoryLog[] =
-            matchingLogs.length > 0
-              ? matchingLogs.map((l) => ({
-                  ...l,
-                  voucherId: v.id,
-                  voucherCode: v.code,
-                }))
-              : effectiveItems.map((line, idx) => {
-                  const matchedItem = state.items.find(
-                    (i) => i.id === line.itemId || i.code === line.itemCode
-                  );
-                  const currentStockVal =
-                    Number(line.currentStock) || matchedItem?.stockQuantity || 0;
-                  const qtyVal = Number(line.quantity) || 0;
-                  const prevStockVal =
-                    v.type === 'IN'
-                      ? Math.max(0, currentStockVal - qtyVal)
-                      : currentStockVal + qtyVal;
-                  return {
-                    id: `log-sync-${v.id}-${idx}`,
-                    voucherId: v.id,
-                    voucherCode: v.code,
-                    type: v.type,
-                    date: v.date,
-                    itemId: line.itemId,
-                    itemCode: line.itemCode,
-                    itemName: line.itemName,
-                    categoryName: matchedItem?.categoryName || '',
-                    warehouseId: v.warehouseId,
-                    warehouseName: v.warehouseName,
-                    quantity: qtyVal,
-                    previousStock: prevStockVal,
-                    newStock: currentStockVal,
-                    person: v.person,
-                    department: v.department,
-                    note: v.note || (v.type === 'IN' ? 'Nhập kho' : 'Xuất kho'),
-                  };
-                });
-
-          // Pass updatedItems = [] so existing stock quantities in SQL Server are NOT modified again
-          const res = await saveVoucherToSQLServer(config, voucherPayload, logsToSave, []);
-          if (!res.success) {
-            failedCodes.push(v.code || v.id);
-            lastErrorMessage = res.message || 'Lỗi kết nối SQL Server';
-            // If first call fails due to DB connection error, stop early instead of repeating timeouts
-            if (syncedCount === 0 && failedCodes.length === 1) {
-              set({
-                isSQLServerConnected: false,
-                sqlServerError: lastErrorMessage,
-              });
-              return {
-                success: false,
-                message: `Không thể đồng bộ lên SQL Server: ${lastErrorMessage}`,
-                syncedCount: 0,
-                syncedItemsCount: 0,
-                skippedEmptyCount,
-              };
-            }
-          } else {
-            syncedCount++;
-            syncedItemsCount += effectiveItems.length;
-          }
-        }
-
-        if (syncedCount === 0) {
-          return {
-            success: false,
-            message:
-              failedCodes.length > 0
-                ? `Đồng bộ thất bại (${failedCodes.length} phiếu): ${lastErrorMessage}`
-                : 'Các phiếu hiện có chưa có dữ liệu chi tiết mặt hàng ở máy này để đồng bộ.',
-            syncedCount: 0,
-            syncedItemsCount: 0,
-            skippedEmptyCount,
-          };
-        }
-
-        await get().fetchFromSQLServer();
-
-        const extraNote =
-          skippedEmptyCount > 0
-            ? ` (Bỏ qua ${skippedEmptyCount} phiếu không có chi tiết ở máy hiện tại)`
-            : '';
-        const failNote =
-          failedCodes.length > 0
-            ? ` | Lỗi ${failedCodes.length} phiếu: ${failedCodes.join(', ')}`
-            : '';
-
-        return {
-          success: failedCodes.length === 0,
-          message: `Đã đồng bộ thành công ${syncedCount} phiếu (${syncedItemsCount} dòng chi tiết) lên SQL Server${extraNote}${failNote}.`,
-          syncedCount,
-          syncedItemsCount,
-          skippedEmptyCount,
-        };
       },
 
       clearLocalData: () => {

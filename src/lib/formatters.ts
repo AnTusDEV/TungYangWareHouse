@@ -4,13 +4,6 @@ export function formatNumber(val: number): string {
   return new Intl.NumberFormat('vi-VN').format(val || 0);
 }
 
-export function formatCurrency(val: number): string {
-  return new Intl.NumberFormat('vi-VN', {
-    style: 'currency',
-    currency: 'VND',
-  }).format(val || 0);
-}
-
 export function formatDate(dateString: string): string {
   if (!dateString) return '';
   try {
@@ -20,23 +13,6 @@ export function formatDate(dateString: string): string {
       day: '2-digit',
       month: '2-digit',
       year: 'numeric',
-    });
-  } catch {
-    return dateString;
-  }
-}
-
-export function formatDateTime(dateString: string): string {
-  if (!dateString) return '';
-  try {
-    const d = new Date(dateString);
-    if (isNaN(d.getTime())) return dateString;
-    return d.toLocaleString('vi-VN', {
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
     });
   } catch {
     return dateString;

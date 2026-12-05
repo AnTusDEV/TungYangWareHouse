@@ -6,11 +6,6 @@ import {
   Trash2,
   Download,
   Upload,
-  Search,
-  Filter,
-  AlertTriangle,
-  History,
-  Boxes,
   CheckCircle,
   AlertCircle,
 } from 'lucide-react';
@@ -22,7 +17,6 @@ import { ConfirmDialog } from '../common/ConfirmDialog';
 import { ExcelImportModal } from '../common/ExcelImportModal';
 import {
   formatNumber,
-  formatDate,
   getStockStatus,
   generateItemCode,
 } from '../../lib/formatters';

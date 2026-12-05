@@ -32,15 +32,6 @@ export function saveStoredLocalUsers(users: User[]) {
   }
 }
 
-export function clearStoredLocalUsers() {
-  try {
-    localStorage.removeItem(USERS_STORAGE_KEY);
-    localStorage.removeItem('tungyang_user_hashes_v1');
-  } catch (e) {
-    console.error('Failed to clear users cache', e);
-  }
-}
-
 async function parseApiJson(res: Response, fallbackMsg: string) {
   const contentType = res.headers.get('content-type') || '';
   if (contentType.includes('application/json')) {
