@@ -17,9 +17,10 @@ import { LoginView } from './components/auth/LoginView';
 import { LockerManager } from './components/lockers/LockerManager';
 
 export default function App() {
-  const { activeTab, setActiveTab, theme, fetchFromSQLServer } = useInventoryStore();
+  const { activeTab, setActiveTab, theme, fetchFromSQLServer, fetchLockerSummary } = useInventoryStore();
   const { isAuthenticated, currentUser } = useAuthStore();
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
 
   // Ensure initial tab is dashboard on mount
   useEffect(() => {
@@ -30,8 +31,9 @@ export default function App() {
   useEffect(() => {
     if (isAuthenticated) {
       fetchFromSQLServer();
+      fetchLockerSummary();
     }
-  }, [isAuthenticated, fetchFromSQLServer]);
+  }, [isAuthenticated, fetchFromSQLServer, fetchLockerSummary]);
 
   // Redirect non-admin users away from restricted tabs
   useEffect(() => {
@@ -87,11 +89,13 @@ export default function App() {
   };
 
   return (
-    <div className={`h-screen flex overflow-hidden bg-slate-100 dark:bg-[#0b132b] text-slate-800 dark:text-slate-100 transition-colors duration-200 font-sans`}>
-      {/* Left Sidebar */}
+    <div className="h-screen flex overflow-hidden bg-slate-100 dark:bg-[#0b132b] text-slate-800 dark:text-slate-100 transition-colors duration-200 font-sans">
+      {/* Left Sidebar (Desktop static + Mobile drawer) */}
       <Sidebar
         isCollapsed={isSidebarCollapsed}
         setIsCollapsed={setIsSidebarCollapsed}
+        isMobileOpen={isMobileSidebarOpen}
+        onCloseMobile={() => setIsMobileSidebarOpen(false)}
       />
 
       {/* Main Body */}
@@ -100,6 +104,7 @@ export default function App() {
         <Header
           onOpenQuickStockIn={() => setActiveTab('stock-in')}
           onOpenQuickStockOut={() => setActiveTab('stock-out')}
+          onOpenMobileMenu={() => setIsMobileSidebarOpen(true)}
         />
 
         {/* Dynamic Page Content */}

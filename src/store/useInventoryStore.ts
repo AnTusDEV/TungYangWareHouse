@@ -36,6 +36,23 @@ import {
   repairVoucherItemsInSQLServer,
   importItemsBatchToSQLServer,
 } from '../lib/sqlServerSync';
+import { fetchLockersFromSQLServer } from '../lib/lockerApi';
+
+export interface ItemsFilterPreset {
+  categoryId?: string;
+  warehouseId?: string;
+  stockStatus?: 'ALL' | 'OUT' | 'LOW' | 'HIGH';
+}
+
+export interface LockerSummary {
+  totalCabinets: number;
+  totalSlots: number;
+  occupiedSlots: number;
+  emptySlots: number;
+  maintenanceSlots: number;
+  isLoading: boolean;
+  error: string | null;
+}
 
 interface InventoryState {
   // Navigation & Theme
@@ -45,6 +62,14 @@ interface InventoryState {
   toggleTheme: () => void;
   searchTerm: string;
   setSearchTerm: (term: string) => void;
+  itemsFilterPreset: ItemsFilterPreset | null;
+  setItemsFilterPreset: (preset: ItemsFilterPreset | null) => void;
+  selectedWarehouseIdPreset: string | null;
+  setSelectedWarehouseIdPreset: (id: string | null) => void;
+  quickStockInItemId: string | null;
+  setQuickStockInItemId: (id: string | null) => void;
+  lockerSummary: LockerSummary;
+  fetchLockerSummary: () => Promise<void>;
 
   // SQL Server State
   sqlServerConfig: SQLServerConfig;
@@ -240,6 +265,49 @@ export const useInventoryStore = create<InventoryState>()(
       toggleTheme: () => set((state) => ({ theme: state.theme === 'dark' ? 'light' : 'dark' })),
       searchTerm: '',
       setSearchTerm: (term) => set({ searchTerm: term }),
+      itemsFilterPreset: null,
+      setItemsFilterPreset: (preset) => set({ itemsFilterPreset: preset }),
+      selectedWarehouseIdPreset: null,
+      setSelectedWarehouseIdPreset: (id) => set({ selectedWarehouseIdPreset: id }),
+      quickStockInItemId: null,
+      setQuickStockInItemId: (id) => set({ quickStockInItemId: id }),
+      lockerSummary: {
+        totalCabinets: 0,
+        totalSlots: 0,
+        occupiedSlots: 0,
+        emptySlots: 0,
+        maintenanceSlots: 0,
+        isLoading: false,
+        error: null,
+      },
+      fetchLockerSummary: async () => {
+        set((state) => ({
+          lockerSummary: { ...state.lockerSummary, isLoading: true, error: null },
+        }));
+        const res = await fetchLockersFromSQLServer(get().sqlServerConfig);
+        if (res.success) {
+          const slots = res.slots || [];
+          set({
+            lockerSummary: {
+              totalCabinets: (res.cabinets || []).length,
+              totalSlots: slots.length,
+              occupiedSlots: slots.filter((s) => s.status === 'OCCUPIED').length,
+              emptySlots: slots.filter((s) => s.status === 'EMPTY').length,
+              maintenanceSlots: slots.filter((s) => s.status === 'MAINTENANCE').length,
+              isLoading: false,
+              error: null,
+            },
+          });
+        } else {
+          set((state) => ({
+            lockerSummary: {
+              ...state.lockerSummary,
+              isLoading: false,
+              error: res.message || 'Không thể tải tóm tắt tủ đồ',
+            },
+          }));
+        }
+      },
 
       // SQL Server State & Actions
       sqlServerConfig: getStoredSQLServerConfig(),

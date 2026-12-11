@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   Package,
   Plus,
@@ -28,6 +28,8 @@ export function ItemManager() {
     categories,
     units,
     warehouses,
+    itemsFilterPreset,
+    setItemsFilterPreset,
     addItem,
     updateItem,
     deleteItem,
@@ -37,6 +39,21 @@ export function ItemManager() {
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
   const [selectedWarehouse, setSelectedWarehouse] = useState<string>('ALL');
   const [selectedStockFilter, setSelectedStockFilter] = useState<string>('ALL');
+
+  // Apply filter preset when navigating from Dashboard or Modals
+  useEffect(() => {
+    if (!itemsFilterPreset) return;
+    if (itemsFilterPreset.categoryId !== undefined) {
+      setSelectedCategory(itemsFilterPreset.categoryId || 'ALL');
+    }
+    if (itemsFilterPreset.warehouseId !== undefined) {
+      setSelectedWarehouse(itemsFilterPreset.warehouseId || 'ALL');
+    }
+    if (itemsFilterPreset.stockStatus !== undefined) {
+      setSelectedStockFilter(itemsFilterPreset.stockStatus || 'ALL');
+    }
+    setItemsFilterPreset(null);
+  }, [itemsFilterPreset, setItemsFilterPreset]);
 
   // Modals & Async Status
   const [isFormModalOpen, setIsFormModalOpen] = useState(false);
@@ -148,13 +165,20 @@ export function ItemManager() {
       if (selectedStockFilter === 'OUT') {
         return item.stockQuantity <= 0;
       }
+      if (selectedStockFilter === 'LOW') {
+        return (
+          item.stockQuantity > 0 &&
+          Boolean(item.minStockLevel && item.minStockLevel > 0) &&
+          item.stockQuantity < (item.minStockLevel || 0)
+        );
+      }
       if (selectedStockFilter === 'HIGH') {
         return item.maxStockLevel && item.stockQuantity >= item.maxStockLevel;
       }
 
       return true;
     });
-  }, [items, selectedCategory, selectedWarehouse, selectedStockFilter]);
+  }, [items, categories, warehouses, selectedCategory, selectedWarehouse, selectedStockFilter]);
 
   // DataTable Columns
   const columns: Column<Item>[] = [
@@ -211,7 +235,7 @@ export function ItemManager() {
       align: 'right',
       sortable: true,
       render: (item) => {
-        const st = getStockStatus(item.stockQuantity, 0, item.maxStockLevel);
+        const st = getStockStatus(item.stockQuantity, item.minStockLevel, item.maxStockLevel);
         return (
           <span className={`font-bold ${st.textClass}`}>
             {formatNumber(item.stockQuantity)}
@@ -224,7 +248,7 @@ export function ItemManager() {
       header: 'Trạng Thái',
       align: 'center',
       render: (item) => {
-        const st = getStockStatus(item.stockQuantity, 0, item.maxStockLevel);
+        const st = getStockStatus(item.stockQuantity, item.minStockLevel, item.maxStockLevel);
         return (
           <span
             className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${st.badgeClass}`}
@@ -381,7 +405,8 @@ export function ItemManager() {
             >
               <option value="ALL">Tất cả Trạng Thái Tồn</option>
               <option value="OUT">Hết Hàng (= 0)</option>
-              <option value="HIGH">Tồn Nhiều (&gt; Tối đa)</option>
+              <option value="LOW">Sắp Hết Hàng (&lt; Tối thiểu)</option>
+              <option value="HIGH">Tồn Nhiều (&ge; Tối đa)</option>
             </select>
           </div>
         }

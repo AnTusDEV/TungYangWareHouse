@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   ArrowDownLeft,
   Plus,
@@ -56,6 +56,8 @@ export function StockInManager() {
     warehouses,
     vouchers,
     logs,
+    quickStockInItemId,
+    setQuickStockInItemId,
     createStockInVoucher,
     updateStockInVoucher,
     deleteStockInVoucher,
@@ -81,6 +83,28 @@ export function StockInManager() {
   const [lineItems, setLineItems] = useState<
     { itemId: string; quantity: number }[]
   >([{ itemId: items[0]?.id || '', quantity: 10 }]);
+
+  // Open pre-filled Stock-In modal when triggered from Dashboard alerts
+  useEffect(() => {
+    if (!quickStockInItemId) return;
+    const targetItem = items.find((i) => i.id === quickStockInItemId);
+    if (targetItem) {
+      setEditingVoucher(null);
+      setAlertInfo(null);
+      setDate(new Date().toISOString().split('T')[0]);
+      setPerson(currentUserName);
+      setDepartment('HCNS');
+      setWarehouseId(targetItem.warehouseId || warehouses[0]?.id || '');
+      setNote(`Nhập bổ sung ${targetItem.name}`);
+      const suggestedQty =
+        targetItem.minStockLevel && targetItem.minStockLevel > targetItem.stockQuantity
+          ? targetItem.minStockLevel - targetItem.stockQuantity
+          : 10;
+      setLineItems([{ itemId: targetItem.id, quantity: Math.max(1, suggestedQty) }]);
+      setIsModalOpen(true);
+    }
+    setQuickStockInItemId(null);
+  }, [quickStockInItemId, items, warehouses, currentUserName, setQuickStockInItemId]);
 
   const handleOpenCreate = () => {
     setEditingVoucher(null);

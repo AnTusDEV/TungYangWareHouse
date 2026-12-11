@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Warehouse as WarehouseIcon, Plus, Edit2, Trash2, MapPin, User, AlertCircle, CheckCircle, Eye } from 'lucide-react';
 import { useInventoryStore } from '../../store/useInventoryStore';
 import { Warehouse } from '../../types/inventory';
@@ -8,9 +8,26 @@ import { WarehouseItemsModal } from '../common/WarehouseItemsModal';
 import { formatNumber } from '../../lib/formatters';
 
 export function WarehouseManager() {
-  const { warehouses, items, addWarehouse, updateWarehouse, deleteWarehouse } = useInventoryStore();
+  const {
+    warehouses,
+    items,
+    selectedWarehouseIdPreset,
+    setSelectedWarehouseIdPreset,
+    addWarehouse,
+    updateWarehouse,
+    deleteWarehouse,
+  } = useInventoryStore();
 
   const [selectedWarehouseModal, setSelectedWarehouseModal] = useState<Warehouse | null>(null);
+
+  useEffect(() => {
+    if (!selectedWarehouseIdPreset) return;
+    const matched = warehouses.find((w) => w.id === selectedWarehouseIdPreset);
+    if (matched) {
+      setSelectedWarehouseModal(matched);
+    }
+    setSelectedWarehouseIdPreset(null);
+  }, [selectedWarehouseIdPreset, warehouses, setSelectedWarehouseIdPreset]);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [editingWarehouse, setEditingWarehouse] = useState<Warehouse | null>(null);

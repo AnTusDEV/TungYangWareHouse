@@ -22,8 +22,8 @@ export const ACTIVE_DB_KEY: DatabasePresetKey = 'db1';
 
 export function getDbPresets(): Record<DatabasePresetKey, DatabasePreset> {
   return {
-    db1: {
-      id: 'db1',
+    db2: {
+      id: 'db2',
       label: 'Database Phụ',
       host: 'SERVER_LAN',
       port: 1433,
@@ -32,8 +32,8 @@ export function getDbPresets(): Record<DatabasePresetKey, DatabasePreset> {
       database: 'inventory_db_test',
       encrypt: false,
     },
-    db2: {
-      id: 'db2',
+    db1: {
+      id: 'db1',
       label: 'Database Chính',
       host: 'SERVER_LAN',
       port: 1433,
