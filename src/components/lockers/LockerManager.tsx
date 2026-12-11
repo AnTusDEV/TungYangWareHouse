@@ -317,6 +317,22 @@ export function LockerManager() {
     return sum;
   }, [matchingCountsByZone]);
 
+  // Flat ordered list of matching slots when user types a search query
+  const matchedSearchSlots = useMemo(() => {
+    if (normalizedSearch === '') return [];
+    return slots
+      .filter((s) => slotMatchesFilter(s))
+      .sort((a, b) => {
+        const zoneA = zoneById.get(a.zoneId)?.sortOrder ?? 0;
+        const zoneB = zoneById.get(b.zoneId)?.sortOrder ?? 0;
+        if (zoneA !== zoneB) return zoneA - zoneB;
+        const cabA = cabinetById.get(a.cabinetId)?.sortOrder ?? 0;
+        const cabB = cabinetById.get(b.cabinetId)?.sortOrder ?? 0;
+        if (cabA !== cabB) return cabA - cabB;
+        return a.slotNumber - b.slotNumber;
+      });
+  }, [normalizedSearch, slots, slotMatchesFilter, zoneById, cabinetById]);
+
   // Visible zones in Grid view
   const visibleZones = useMemo(() => {
     if (selectedZoneId === 'ALL') return zones;
@@ -936,26 +952,92 @@ export function LockerManager() {
             )}
           </div>
 
-          {/* Active Search Result Summary + Cross-Zone Jump Hint */}
+          {/* Active Search Result Summary + Matching Lockers List */}
           {hasActiveFilter && (
-            <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-lg border border-amber-500/30 bg-amber-50/70 dark:bg-amber-500/10 text-xs text-amber-800 dark:text-amber-300">
-              <span>
-                Tìm thấy <strong className="font-mono tabular-nums">{totalMatchingSlots}</strong> ô tủ phù hợp trên toàn bộ hệ thống.
-              </span>
-              {selectedZoneId !== 'ALL' && (
-                <div className="flex flex-wrap items-center gap-3">
-                  {zones
-                    .filter((z) => z.id !== selectedZoneId && (matchingCountsByZone.get(z.id) || 0) > 0)
-                    .map((otherZone) => (
-                      <button
-                        key={otherZone.id}
-                        type="button"
-                        onClick={() => setSelectedZoneId(otherZone.id)}
-                        className="font-semibold underline hover:text-amber-900 dark:hover:text-amber-200"
-                      >
-                        Xem {matchingCountsByZone.get(otherZone.id)} kết quả ở {otherZone.name}
-                      </button>
-                    ))}
+            <div className="rounded-xl border border-amber-500/30 bg-amber-50/60 dark:bg-amber-500/10 overflow-hidden">
+              <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-xs text-amber-800 dark:text-amber-300">
+                <span>
+                  Tìm thấy <strong className="font-mono tabular-nums">{totalMatchingSlots}</strong> ô tủ phù hợp trên toàn bộ hệ thống.
+                </span>
+                {selectedZoneId !== 'ALL' && (
+                  <div className="flex flex-wrap items-center gap-3">
+                    {zones
+                      .filter((z) => z.id !== selectedZoneId && (matchingCountsByZone.get(z.id) || 0) > 0)
+                      .map((otherZone) => (
+                        <button
+                          key={otherZone.id}
+                          type="button"
+                          onClick={() => setSelectedZoneId(otherZone.id)}
+                          className="font-semibold underline hover:text-amber-900 dark:hover:text-amber-200"
+                        >
+                          Xem {matchingCountsByZone.get(otherZone.id)} kết quả ở {otherZone.name}
+                        </button>
+                      ))}
+                  </div>
+                )}
+              </div>
+
+              {normalizedSearch !== '' && (
+                <div className="border-t border-amber-500/20 bg-white dark:bg-slate-900">
+                  {matchedSearchSlots.length > 0 ? (
+                    <div className="max-h-72 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
+                      {matchedSearchSlots.map((slot) => {
+                        const cab = cabinetById.get(slot.cabinetId);
+                        const zone = zoneById.get(slot.zoneId);
+                        const statusLabel =
+                          slot.status === 'OCCUPIED'
+                            ? slot.employeeName || 'Đã cấp phát'
+                            : slot.status === 'MAINTENANCE'
+                              ? 'Bảo trì / Hỏng khóa'
+                              : 'Ô trống';
+                        const statusColor =
+                          slot.status === 'OCCUPIED'
+                            ? 'text-slate-900 dark:text-slate-100 font-semibold'
+                            : slot.status === 'MAINTENANCE'
+                              ? 'text-rose-600 dark:text-rose-400 font-medium'
+                              : 'text-yellow-600 dark:text-yellow-400 font-medium';
+
+                        return (
+                          <button
+                            key={slot.id}
+                            type="button"
+                            onClick={() => {
+                              if (selectedZoneId !== 'ALL' && selectedZoneId !== slot.zoneId) {
+                                setSelectedZoneId(slot.zoneId);
+                              }
+                              handleOpenSlotModal(slot);
+                            }}
+                            className="w-full flex items-center justify-between gap-4 px-4 py-2.5 text-left text-xs hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors"
+                          >
+                            <div className="flex items-center gap-3 min-w-0">
+                              <span className="font-mono font-bold text-amber-600 dark:text-amber-400 shrink-0 min-w-[64px]">
+                                {slot.label}
+                              </span>
+                              <span className={`truncate ${statusColor}`}>
+                                {statusLabel}
+                              </span>
+                              {slot.status === 'OCCUPIED' && (slot.employeeCode || slot.department) && (
+                                <span className="text-[11px] text-slate-500 dark:text-slate-400 truncate hidden sm:inline">
+                                  {[slot.employeeCode, slot.department].filter(Boolean).join(' · ')}
+                                </span>
+                              )}
+                            </div>
+
+                            <div className="flex items-center gap-2 text-[11px] text-slate-400 shrink-0">
+                              <span className="hidden md:inline">
+                                {[zone?.name, cab ? `${cab.name} (${cab.code})` : ''].filter(Boolean).join(' · ')}
+                              </span>
+                              <ArrowRight className="h-3.5 w-3.5 text-slate-400" />
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <div className="px-4 py-4 text-xs text-slate-500 dark:text-slate-400 text-center">
+                      Không có mã ô tủ hoặc người sử dụng nào khớp với từ khóa &ldquo;{searchQuery.trim()}&rdquo;.
+                    </div>
+                  )}
                 </div>
               )}
             </div>

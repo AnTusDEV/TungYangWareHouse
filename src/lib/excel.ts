@@ -1,7 +1,11 @@
-import * as XLSX from 'xlsx';
 import { Item } from '../types/inventory';
 
-export function exportItemsToExcel(items: Item[], fileName = 'Danh_sach_hang_hoa.xlsx') {
+async function getXLSX() {
+  return await import('xlsx');
+}
+
+export async function exportItemsToExcel(items: Item[], fileName = 'Danh_sach_hang_hoa.xlsx') {
+  const XLSX = await getXLSX();
   const data = items.map((item, index) => ({
     'STT': index + 1,
     'Mã Hàng': item.code,
@@ -34,7 +38,8 @@ export function exportItemsToExcel(items: Item[], fileName = 'Danh_sach_hang_hoa
   XLSX.writeFile(workbook, fileName);
 }
 
-export function downloadImportTemplate() {
+export async function downloadImportTemplate() {
+  const XLSX = await getXLSX();
   const sampleData = [
     {
       'Tên Hàng Hóa': 'Sổ tay A5 bìa cứng cao cấp',
@@ -72,9 +77,10 @@ export function downloadImportTemplate() {
 export async function parseExcelFile(file: File): Promise<any[]> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onload = (e) => {
+    reader.onload = async (e) => {
       try {
         const data = new Uint8Array(e.target?.result as ArrayBuffer);
+        const XLSX = await getXLSX();
         const workbook = XLSX.read(data, { type: 'array' });
         const firstSheetName = workbook.SheetNames[0];
         const worksheet = workbook.Sheets[firstSheetName];
@@ -122,12 +128,13 @@ export interface ProductStatExportRow {
   }[];
 }
 
-export function exportStatisticsToExcel(
+export async function exportStatisticsToExcel(
   periodLabel: string,
   departmentStats: DepartmentStatExportRow[],
   productStats: ProductStatExportRow[],
   fileName = 'Thong_ke_cap_phat.xlsx'
 ) {
+  const XLSX = await getXLSX();
   const workbook = XLSX.utils.book_new();
 
   const deptSheetData = departmentStats.map((d, idx) => ({

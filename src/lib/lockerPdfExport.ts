@@ -1,4 +1,3 @@
-import { jsPDF } from 'jspdf';
 import { LockerCabinet, LockerSlot, LockerZone } from '../types/inventory';
 
 const PAGE_W_MM = 210; // A4 Portrait width
@@ -617,6 +616,7 @@ export async function exportLockersByZoneToPdf(options: {
   }
 
   const { display: exportTimeDisplay, fileDate } = formatDateTimeNowVN();
+  const { jsPDF } = await import('jspdf');
   const pdf = new jsPDF({
     orientation: 'portrait',
     unit: 'mm',

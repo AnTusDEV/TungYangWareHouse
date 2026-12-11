@@ -4,12 +4,37 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>TungYang WareHouse</title>
+  <title>TungYang WareHouse - Quản Lý Kho Văn Phòng</title>
+  <meta name="description" content="Hệ thống quản lý kho văn phòng thông minh với đầy đủ chức năng nhập xuất tồn, tra cứu, quản lý tủ đồ và import/export Excel" />
+  <meta property="og:title" content="TungYang WareHouse - Quản Lý Kho Văn Phòng" />
+  <meta property="og:description" content="Hệ thống quản lý kho văn phòng thông minh với đầy đủ chức năng nhập xuất tồn, tra cứu, quản lý tủ đồ và import/export Excel" />
   <link rel="icon" type="image/webp" href="/favicon.webp" />
+  <style>
+    .app-boot-shell {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: system-ui, -apple-system, sans-serif;
+      font-size: 13px;
+      color: #64748b;
+      background: #f1f5f9;
+    }
+    @media (prefers-color-scheme: dark) {
+      .app-boot-shell {
+        color: #94a3b8;
+        background: #0b132b;
+      }
+    }
+  </style>
 </head>
 
 <body>
-  <div id="root"></div>
+  <div id="root">
+    <div class="app-boot-shell" role="status" aria-live="polite">
+      Đang tải TungYang WareHouse...
+    </div>
+  </div>
   <script type="module" src="/src/main.tsx"></script>
 </body>
 
