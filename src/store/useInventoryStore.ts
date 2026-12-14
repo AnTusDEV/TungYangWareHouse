@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
+import { persist, createJSONStorage, StateStorage } from 'zustand/middleware';
 import {
   Warehouse,
   Category,
@@ -1510,6 +1510,46 @@ export const useInventoryStore = create<InventoryState>()(
     {
       name: 'erp-mini-inventory-storage',
       version: 2,
+      storage: createJSONStorage(() => {
+        let writeTimer: number | undefined;
+        const idleStorage: StateStorage = {
+          getItem: (name) => {
+            try {
+              return localStorage.getItem(name);
+            } catch {
+              return null;
+            }
+          },
+          setItem: (name, value) => {
+            if (writeTimer !== undefined) {
+              window.clearTimeout(writeTimer);
+            }
+            const flush = () => {
+              try {
+                localStorage.setItem(name, value);
+              } catch {
+                // Ignore storage quota errors
+              }
+            };
+            writeTimer = window.setTimeout(() => {
+              const ric = (window as unknown as { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => void }).requestIdleCallback;
+              if (typeof ric === 'function') {
+                ric(flush, { timeout: 1000 });
+              } else {
+                flush();
+              }
+            }, 300);
+          },
+          removeItem: (name) => {
+            try {
+              localStorage.removeItem(name);
+            } catch {
+              // Ignore
+            }
+          },
+        };
+        return idleStorage;
+      }),
       migrate: (persistedState: any, version: number) => {
         if (version < 2 && persistedState && typeof persistedState === 'object') {
           return { ...persistedState, theme: 'light' };
@@ -1523,7 +1563,6 @@ export const useInventoryStore = create<InventoryState>()(
         units: state.units,
         items: state.items,
         vouchers: state.vouchers,
-        logs: state.logs,
       }),
     }
   )

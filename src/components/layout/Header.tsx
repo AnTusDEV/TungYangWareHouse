@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { Suspense, lazy, useState, useRef, useEffect } from 'react';
 import {
   Search,
   ArrowDownLeft,
@@ -18,8 +18,15 @@ import {
 import { useInventoryStore } from '../../store/useInventoryStore';
 import { useAuthStore } from '../../store/useAuthStore';
 import { formatNumber } from '../../lib/formatters';
-import { ProfileModal } from '../auth/ProfileModal';
-import { ChangePasswordModal } from '../auth/ChangePasswordModal';
+
+const ProfileModal = lazy(() =>
+  import('../auth/ProfileModal').then((m) => ({ default: m.ProfileModal }))
+);
+const ChangePasswordModal = lazy(() =>
+  import('../auth/ChangePasswordModal').then((m) => ({
+    default: m.ChangePasswordModal,
+  }))
+);
 
 interface HeaderProps {
   onOpenQuickStockIn: () => void;
@@ -461,8 +468,16 @@ export function Header({
       </header>
 
       {/* User Profile & Change Password Modals */}
-      <ProfileModal isOpen={isProfileOpen} onClose={() => setIsProfileOpen(false)} />
-      <ChangePasswordModal isOpen={isPasswordOpen} onClose={() => setIsPasswordOpen(false)} />
+      {isProfileOpen && (
+        <Suspense fallback={null}>
+          <ProfileModal isOpen onClose={() => setIsProfileOpen(false)} />
+        </Suspense>
+      )}
+      {isPasswordOpen && (
+        <Suspense fallback={null}>
+          <ChangePasswordModal isOpen onClose={() => setIsPasswordOpen(false)} />
+        </Suspense>
+      )}
     </>
   );
 }

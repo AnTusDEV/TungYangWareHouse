@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { Suspense, lazy, useState, useMemo } from 'react';
 import {
   Package,
   ArrowDownLeft,
@@ -13,24 +13,36 @@ import {
   Plus,
   Warehouse as WarehouseIcon,
 } from 'lucide-react';
-import {
-  PieChart,
-  Pie,
-  Cell,
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  Tooltip,
-  ResponsiveContainer,
-  CartesianGrid,
-} from 'recharts';
 import { useInventoryStore } from '../../store/useInventoryStore';
 import { useAuthStore } from '../../store/useAuthStore';
 import { formatNumber, getStockStatus } from '../../lib/formatters';
-import { CategoryItemsModal } from '../common/CategoryItemsModal';
-import { WarehouseItemsModal } from '../common/WarehouseItemsModal';
 import { Category, Warehouse } from '../../types/inventory';
+
+const TopOutboundBarChart = lazy(() =>
+  import('./DashboardCharts').then((m) => ({ default: m.TopOutboundBarChart }))
+);
+const CategoryPieChart = lazy(() =>
+  import('./DashboardCharts').then((m) => ({ default: m.CategoryPieChart }))
+);
+const MonthlyInOutBarChart = lazy(() =>
+  import('./DashboardCharts').then((m) => ({ default: m.MonthlyInOutBarChart }))
+);
+const CategoryItemsModal = lazy(() =>
+  import('../common/CategoryItemsModal').then((m) => ({
+    default: m.CategoryItemsModal,
+  }))
+);
+const WarehouseItemsModal = lazy(() =>
+  import('../common/WarehouseItemsModal').then((m) => ({
+    default: m.WarehouseItemsModal,
+  }))
+);
+
+function ChartSkeleton() {
+  return (
+    <div className="h-full w-full rounded-xl bg-slate-100/70 dark:bg-slate-800/40 animate-pulse" />
+  );
+}
 
 const PIE_COLORS = [
   '#b91c1c', // Tung Yang Red
@@ -191,15 +203,22 @@ export function Dashboard() {
       });
   }, [vouchers]);
 
-  // 3. Top 5 Outbound Items (keep fullName for Tooltip)
+  // 3. Top 5 Outbound Items (O(V + I) aggregation via Map)
   const topOutboundData = useMemo(() => {
+    const outQtyByItemId = new Map<string, number>();
+    vouchers.forEach((v) => {
+      if (v.type !== 'OUT') return;
+      v.items.forEach((line) => {
+        outQtyByItemId.set(
+          line.itemId,
+          (outQtyByItemId.get(line.itemId) || 0) + (line.quantity || 0)
+        );
+      });
+    });
+
     return items
       .map((item) => {
-        const totalOut = vouchers
-          .filter((v) => v.type === 'OUT')
-          .flatMap((v) => v.items)
-          .filter((line) => line.itemId === item.id)
-          .reduce((sum, line) => sum + line.quantity, 0);
+        const totalOut = outQtyByItemId.get(item.id) || 0;
         return {
           fullName: item.name,
           shortName: item.name.length > 18 ? `${item.name.slice(0, 16)}…` : item.name,
@@ -635,38 +654,13 @@ export function Dashboard() {
           </div>
 
           <div className="h-64 w-full my-auto">
-            {topOutboundData.length > 0 ? (
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={topOutboundData} layout="vertical" margin={{ left: 8, right: 12 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke={isDark ? '#334155' : '#cbd5e1'} opacity={0.45} />
-                  <XAxis
-                    type="number"
-                    stroke={isDark ? '#94a3b8' : '#475569'}
-                    fontSize={12}
-                    tickLine={false}
-                    tickFormatter={(v) => formatNumber(Number(v))}
-                  />
-                  <YAxis
-                    dataKey="shortName"
-                    type="category"
-                    stroke={isDark ? '#cbd5e1' : '#334155'}
-                    fontSize={12}
-                    tickLine={false}
-                    width={108}
-                  />
-                  <Tooltip
-                    contentStyle={tooltipStyle}
-                    labelFormatter={(_, payload) => payload?.[0]?.payload?.fullName || ''}
-                    formatter={(val: unknown) => [formatNumber(Number(val)), 'Tổng xuất']}
-                  />
-                  <Bar dataKey="totalOut" name="Tổng xuất" fill="#d97706" radius={[0, 6, 6, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            ) : (
-              <div className="flex h-full items-center justify-center text-xs text-slate-600 dark:text-slate-400">
-                Chưa có dữ liệu xuất kho
-              </div>
-            )}
+            <Suspense fallback={<ChartSkeleton />}>
+              <TopOutboundBarChart
+                data={topOutboundData}
+                isDark={isDark}
+                tooltipStyle={tooltipStyle}
+              />
+            </Suspense>
           </div>
         </div>
       </div>
@@ -716,63 +710,17 @@ export function Dashboard() {
           </div>
 
           <div className="h-56 w-full relative my-auto">
-            {pieSlices.length > 0 ? (
-              <>
-                <ResponsiveContainer width="100%" height="100%">
-                  <PieChart>
-                    <Pie
-                      data={pieSlices}
-                      cx="50%"
-                      cy="50%"
-                      innerRadius={52}
-                      outerRadius={82}
-                      paddingAngle={3}
-                      dataKey="value"
-                      onClick={(_, index) => {
-                        const clicked = pieSlices[index];
-                        if (clicked?.category) {
-                          setSelectedCategoryModal(clicked.category);
-                        }
-                      }}
-                      className="cursor-pointer focus:outline-none"
-                    >
-                      {pieSlices.map((entry, index) => (
-                        <Cell
-                          key={`cell-${entry.id}`}
-                          fill={PIE_COLORS[index % PIE_COLORS.length]}
-                          stroke="none"
-                        />
-                      ))}
-                    </Pie>
-                    <Tooltip
-                      contentStyle={tooltipStyle}
-                      itemStyle={{ color: isDark ? '#f8fafc' : '#0f172a' }}
-                      labelStyle={{ color: isDark ? '#f8fafc' : '#0f172a', fontWeight: 600 }}
-                      formatter={(val: unknown) => {
-                        const num = Number(val);
-                        const pct = totalPieValue > 0 ? Math.round((num / totalPieValue) * 100) : 0;
-                        return [
-                          `${formatNumber(num)} ${pieMetricMode === 'sku' ? 'mã hàng' : 'đơn vị'} (${pct}%)`,
-                          pieMetricMode === 'sku' ? 'Số mặt hàng' : 'Tổng tồn',
-                        ];
-                      }}
-                    />
-                  </PieChart>
-                </ResponsiveContainer>
-                <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
-                  <span className="text-lg font-extrabold text-slate-900 dark:text-slate-100 tabular-nums leading-tight">
-                    {formatNumber(totalPieValue)}
-                  </span>
-                  <span className="text-xs font-medium text-slate-600 dark:text-slate-400">
-                    {pieMetricMode === 'sku' ? 'mã hàng' : 'tổng tồn'}
-                  </span>
-                </div>
-              </>
-            ) : (
-              <div className="flex h-full items-center justify-center text-xs text-slate-600 dark:text-slate-400">
-                Chưa có dữ liệu phân bổ theo nhóm hàng
-              </div>
-            )}
+            <Suspense fallback={<ChartSkeleton />}>
+              <CategoryPieChart
+                pieSlices={pieSlices}
+                pieColors={PIE_COLORS}
+                totalPieValue={totalPieValue}
+                pieMetricMode={pieMetricMode}
+                isDark={isDark}
+                tooltipStyle={tooltipStyle}
+                onSelectCategory={(cat) => setSelectedCategoryModal(cat)}
+              />
+            </Suspense>
           </div>
 
           {/* Interactive Legend */}
@@ -831,30 +779,13 @@ export function Dashboard() {
           </div>
 
           <div className="h-64 w-full my-auto">
-            {monthlyData.length > 0 ? (
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={monthlyData} barGap={6}>
-                  <CartesianGrid strokeDasharray="3 3" stroke={isDark ? '#334155' : '#cbd5e1'} opacity={0.45} />
-                  <XAxis dataKey="name" stroke={isDark ? '#cbd5e1' : '#334155'} fontSize={12} tickLine={false} />
-                  <YAxis
-                    stroke={isDark ? '#94a3b8' : '#475569'}
-                    fontSize={12}
-                    tickLine={false}
-                    tickFormatter={(v) => formatNumber(Number(v))}
-                  />
-                  <Tooltip
-                    contentStyle={tooltipStyle}
-                    formatter={(val: unknown, name: unknown) => [formatNumber(Number(val)), String(name)]}
-                  />
-                  <Bar dataKey="Nhập" fill="#10b981" radius={[6, 6, 0, 0]} />
-                  <Bar dataKey="Xuất" fill="#e11d48" radius={[6, 6, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            ) : (
-              <div className="flex h-full items-center justify-center text-xs text-slate-600 dark:text-slate-400">
-                Chưa có dữ liệu phiếu nhập / xuất theo tháng
-              </div>
-            )}
+            <Suspense fallback={<ChartSkeleton />}>
+              <MonthlyInOutBarChart
+                data={monthlyData}
+                isDark={isDark}
+                tooltipStyle={tooltipStyle}
+              />
+            </Suspense>
           </div>
         </div>
       </div>
@@ -934,18 +865,26 @@ export function Dashboard() {
       </div>
 
       {/* Category Items Detail Modal */}
-      <CategoryItemsModal
-        isOpen={selectedCategoryModal !== null}
-        onClose={() => setSelectedCategoryModal(null)}
-        category={selectedCategoryModal}
-      />
+      {selectedCategoryModal !== null && (
+        <Suspense fallback={null}>
+          <CategoryItemsModal
+            isOpen
+            onClose={() => setSelectedCategoryModal(null)}
+            category={selectedCategoryModal}
+          />
+        </Suspense>
+      )}
 
       {/* Warehouse Items Detail Modal */}
-      <WarehouseItemsModal
-        isOpen={selectedWarehouseModal !== null}
-        onClose={() => setSelectedWarehouseModal(null)}
-        warehouse={selectedWarehouseModal}
-      />
+      {selectedWarehouseModal !== null && (
+        <Suspense fallback={null}>
+          <WarehouseItemsModal
+            isOpen
+            onClose={() => setSelectedWarehouseModal(null)}
+            warehouse={selectedWarehouseModal}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }
